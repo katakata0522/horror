@@ -38,6 +38,20 @@ interface TrainNode {
   scareSubline?: string;
 }
 
+interface TrainEndingMeta {
+  id: TrainEndingId;
+  numeral: string;
+  title: string;
+}
+
+const TRAIN_ENDING_CATALOG: readonly TrainEndingMeta[] = [
+  { id: 'ending-escape-car', numeral: '一', title: '車内生還' },
+  { id: 'ending-escape-tracks', numeral: '二', title: '霧の向こうからの生還' },
+  { id: 'ending-confront-woman', numeral: '三', title: '四〇四番ホームへの案内' },
+  { id: 'ending-attendant', numeral: '四', title: '改札の向こう側' },
+  { id: 'ending-look-back', numeral: '五', title: '振り返った代償' },
+];
+
 const TRAIN_SCRIPT: Record<string, TrainNode> = {
   start: {
     id: 'start',
@@ -217,12 +231,19 @@ export function CursedTrainExperience({
   const [history, setHistory] = useState<TrainNode[]>([TRAIN_SCRIPT.start]);
   const [scareVisible, setScareVisible] = useState(false);
   const timerRef = useRef<number | null>(null);
+  const latestEntryRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     return () => {
       if (timerRef.current) window.clearTimeout(timerRef.current);
     };
   }, []);
+
+  useEffect(() => {
+    if (history.length > 1) {
+      latestEntryRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  }, [history.length]);
 
   const currentNode = TRAIN_SCRIPT[nodeId];
 
@@ -268,7 +289,7 @@ export function CursedTrainExperience({
   };
 
   return (
-    <div className="mx-auto flex w-full max-w-4xl flex-col gap-5">
+    <div className="mx-auto flex w-full max-w-5xl flex-col gap-5">
       <div className="flex flex-wrap items-baseline justify-between gap-4 border-b border-white/10 pb-4">
         <div>
           <h2 className="font-display text-2xl tracking-[0.04em] text-[#FAF7F2] sm:text-3xl">
@@ -286,34 +307,67 @@ export function CursedTrainExperience({
         </span>
       </div>
 
-      {/* Scene-reactive atmospheric backdrop */}
-      <div className="relative overflow-hidden border border-white/15 bg-[#08090B]">
-        <img
-          key={currentNode.id}
-          src={currentNode.sceneImage}
-          alt={currentNode.sceneAlt}
-          referrerPolicy="no-referrer"
-          className={`animate-slow-creep aspect-[16/7] w-full object-cover object-center transition-[filter] duration-700 ${
-            currentNode.sceneFilter ?? 'brightness-90'
-          }`}
-        />
-        <VhsCanvasOverlay
-          mode={currentNode.triggerScare ? 'heavy' : 'subtle'}
-          className="absolute inset-0 z-10 opacity-65"
-        />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0B0B0D] via-transparent to-transparent"
-        />
-      </div>
+      {/* Persistent split stage: sticky visual + 5-ending tracker on desktop, compact visible scene on mobile */}
+      <div className="grid gap-5 lg:grid-cols-[0.92fr_1.08fr] lg:items-start lg:gap-7">
+        <div className="space-y-4 lg:sticky lg:top-24">
+          <div className="relative overflow-hidden border border-white/15 bg-[#08090B]">
+            <img
+              key={currentNode.id}
+              src={currentNode.sceneImage}
+              alt={currentNode.sceneAlt}
+              referrerPolicy="no-referrer"
+              className={`animate-slow-creep aspect-[16/9] w-full object-cover object-center transition-[filter] duration-700 lg:aspect-[4/3] ${
+                currentNode.sceneFilter ?? 'brightness-90'
+              }`}
+            />
+            <VhsCanvasOverlay
+              mode={currentNode.triggerScare ? 'heavy' : 'subtle'}
+              className="absolute inset-0 z-10 opacity-65"
+            />
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0B0B0D]/90 via-transparent to-transparent"
+            />
+            <p className="pointer-events-none absolute inset-x-0 bottom-2.5 z-20 px-4 text-xs text-[#D6D0C6] tabular-nums">
+              {currentNode.timeLabel}
+            </p>
+          </div>
 
-      {/* Narrative log */}
-      <div className="space-y-4 border border-white/12 bg-[#121216] p-6">
+          {/* 5-Ending discovery tracker */}
+          <div className="border border-white/10 bg-[#101014] p-4">
+            <div className="flex items-center justify-between text-xs text-[#A39D93] tabular-nums">
+              <span className="font-medium text-[#EAE6DF]">分岐記録（全{TOTAL_TRAIN_ENDINGS}種）</span>
+              <span>
+                {discoveredEndings.length} / {TOTAL_TRAIN_ENDINGS}
+              </span>
+            </div>
+            <ul className="mt-3 space-y-1.5 text-xs">
+              {TRAIN_ENDING_CATALOG.map((item) => {
+                const unlocked = discoveredEndings.includes(item.id);
+                return (
+                  <li
+                    key={item.id}
+                    className={`flex items-center justify-between gap-3 border-b border-white/6 pb-1.5 last:border-b-0 last:pb-0 ${
+                      unlocked ? 'text-[#EAE6DF]' : 'text-[#736E66]'
+                    }`}
+                  >
+                    <span>結末 {item.numeral}</span>
+                    <span className="truncate">{unlocked ? item.title : '？？？'}</span>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        </div>
+
+        {/* Narrative log & branching choices */}
+        <div className="space-y-4 border border-white/12 bg-[#121216] p-5 sm:p-6">
         {history.map((entry, idx) => {
           const isLatest = idx === history.length - 1;
           return (
             <div
               key={`${entry.id}-${idx}`}
+              ref={isLatest ? latestEntryRef : undefined}
               className={idx > 0 ? 'border-t border-white/10 pt-4' : ''}
             >
               <p className="text-xs text-[#9E988E] tabular-nums">{entry.timeLabel}</p>
@@ -349,16 +403,16 @@ export function CursedTrainExperience({
             <p className="font-display text-xl tracking-[0.04em] text-[#FAF7F2]">
               {currentNode.endingTitle}
             </p>
-            <p className="mt-2 text-sm leading-relaxed text-[#D6D0C6]">
+            <p className="jp-phrase mt-2 text-sm leading-relaxed text-[#D6D0C6]">
               {currentNode.endingSummary}
             </p>
-            <div className="mt-5 flex flex-wrap items-center gap-3">
+            <div className="mt-5 flex flex-wrap items-center gap-2.5 sm:gap-3">
               <button
                 type="button"
                 onClick={handleReplay}
                 className="bg-[#9F1219] px-5 py-2 text-xs font-semibold text-[#FAF7F2] transition-colors duration-150 hover:bg-[#B91C1C]"
               >
-                別の選択肢を試す
+                もう一度
               </button>
               {onNextExperience && (
                 <button
@@ -366,7 +420,7 @@ export function CursedTrainExperience({
                   onClick={onNextExperience}
                   className="inline-flex items-center gap-1.5 border border-white/25 px-4 py-2 text-xs font-medium text-[#EAE6DF] transition-colors duration-150 hover:border-white/50 hover:text-white"
                 >
-                  <span>次の記録を開く</span>
+                  <span>次の記録へ</span>
                   <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
               )}
@@ -383,15 +437,16 @@ export function CursedTrainExperience({
                 <button
                   type="button"
                   onClick={onOpenRelatedStory}
-                  className="inline-flex items-center gap-1.5 text-xs text-[#D6D0C6] underline decoration-white/30 underline-offset-4 transition-colors duration-150 hover:text-[#FCA5A5] hover:decoration-[#FCA5A5]"
+                  className="jp-phrase inline-flex items-center gap-1.5 text-xs text-[#D6D0C6] underline decoration-white/30 underline-offset-4 transition-colors duration-150 hover:text-[#FCA5A5] hover:decoration-[#FCA5A5]"
                 >
-                  <span>関連する怖い話を読む：{relatedStoryTitle}</span>
-                  <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>関連する話：{relatedStoryTitle}</span>
+                  <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 </button>
               </div>
             )}
           </div>
         )}
+        </div>
       </div>
 
       <ScareOverlay

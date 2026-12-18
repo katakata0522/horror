@@ -404,17 +404,22 @@ export const CCTV_ROUNDS: readonly CctvRound[] = [
   {
     round: 1,
     anomalousCam: 'CAM-01',
-    clueText: 'エレベーター扉の隙間から、誰もいないのに長い影が伸びている。',
+    clueText: '1階エレベーター扉の隙間から、誰もいないのに長い影が伸びている。',
   },
   {
     round: 2,
-    anomalousCam: 'CAM-03',
-    clueText: '四階廊下の非常灯が赤く濁り、突き当たりに人影が立っている。',
+    anomalousCam: 'CAM-02',
+    clueText: '非常階段の踊り場に濡れた足跡が増え、影がしゃがみ込んでいる。',
   },
   {
     round: 3,
+    anomalousCam: 'CAM-03',
+    clueText: '4階廊下の突き当たりに、首を傾げた人影が立っている。',
+  },
+  {
+    round: 4,
     anomalousCam: 'CAM-04',
-    clueText: '四〇四号室のドアが数センチ開き、レンズをまっすぐ見つめる気配がある。',
+    clueText: '404号室の扉が数センチ開き、隙間から誰かがこちらを覗いている。',
   },
 ];
 
@@ -441,4 +446,76 @@ export function formatHorrorClock(date: Date = new Date()): string {
   const hh = String(date.getHours()).padStart(2, '0');
   const mm = String(date.getMinutes()).padStart(2, '0');
   return `${hh}:${mm}`;
+}
+
+/**
+ * Keeps midnight horror scenes authentically anchored in the 01:00-03:59 dead-of-night window
+ * even when played during daytime, while preserving live ticking minutes and seconds.
+ */
+export function formatMidnightClock(date: Date = new Date(), includeSeconds = false): string {
+  const rawHour = date.getHours();
+  const midnightHour = rawHour >= 1 && rawHour <= 3 ? rawHour : 2;
+  const hh = String(midnightHour).padStart(2, '0');
+  const mm = String(date.getMinutes()).padStart(2, '0');
+  if (!includeSeconds) {
+    return `${hh}:${mm}`;
+  }
+  const ss = String(date.getSeconds()).padStart(2, '0');
+  return `${hh}:${mm}:${ss}`;
+}
+
+export function formatVisitorCounter(
+  baseCount: number,
+  visitIncrement: number,
+  completedCount: number,
+  readCount: number
+): string {
+  const total = Math.max(0, baseCount + Math.max(0, visitIncrement) + completedCount + readCount);
+  return String(total).padStart(6, '0');
+}
+
+export function getMirrorAnswerReaction(stepIndex: number, choice: string): string {
+  if (stepIndex === 0) {
+    if (choice.includes('明るく')) {
+      return '「……明るくついている」。なのに、あなたの肩の後ろだけ光が届いていません。';
+    }
+    if (choice.includes('薄暗い')) {
+      return '「……薄暗い、または消している」。だから画面の奥に、もう一つの顔が浮かびやすいのです。';
+    }
+    return '「……外や明るい場所にいる」。それでも、ガラス越しの視線だけはすぐ近くまで来ています。';
+  }
+  if (stepIndex === 1) {
+    if (choice.includes('一度だけ')) {
+      return '「……一度だけ振り返る」。一度でも振り返ると、目が合った瞬間に距離が詰まります。';
+    }
+    if (choice.includes('そのまま')) {
+      return '「……気にせずそのまま歩く」。気づかないふりをしても、足音は玄関までついて来ます。';
+    }
+    return '「……立ち止まって確認する」。立ち止まったとき、後ろの影もぴったり同じ位置で止まります。';
+  }
+  if (stepIndex === 2) {
+    if (choice.includes('三秒')) {
+      return '「……三秒以上見つめていた」。鏡の向こう側が、あなたのまばたきの間隔を覚えました。';
+    }
+    if (choice.includes('目をそらした')) {
+      return '「……すぐ目をそらした」。あなたが目をそらした一瞬だけ、鏡の中は笑っていました。';
+    }
+    return '「……そもそも鏡を見ない」。見ないつもりでも、今この暗い画面が鏡代わりになっています。';
+  }
+  if (choice.includes('気づいている')) {
+    return '「……本当は気づいている」。やっぱり、最初から分かっていたんですね。';
+  }
+  return '「……少し気になっている」。もうすぐ、画面の反射があなたではなくなります。';
+}
+
+export function buildMirrorClimaxSubline(answers: readonly string[]): string {
+  const lighting = answers[0] ?? '';
+  const finalChoice = answers[3] ?? '';
+  if (lighting.includes('明るく')) {
+    return '明るい部屋にいるはずなのに、あなたの背後だけ暗い影が映っています。もう振り返らないでください。';
+  }
+  if (finalChoice.includes('気づいている')) {
+    return '「本当は気づいている」と答えた瞬間、鏡の中の影があなたより先に瞬きをしました。';
+  }
+  return '画面の暗がりに映っていたのは、あなたの反射ではありません。さっきからずっと、すぐ後ろに立っています。';
 }

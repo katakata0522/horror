@@ -6,8 +6,8 @@ interface DossierVisualProps {
 
 const VISUAL_MAP = {
   'spot-anomaly': {
-    src: HORROR_ASSETS.paleEyesCrack,
-    alt: '半開きの襖の隙間から暗闇の奥でこちらを覗く視線',
+    src: HORROR_ASSETS.spotRoomClean,
+    alt: '薄暗い昭和の和室と閉じられた襖の記録写真',
     caption: '昭和五十四年 · 和室記録',
   },
   'mirror-test': {

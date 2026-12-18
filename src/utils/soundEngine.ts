@@ -19,6 +19,7 @@ class HorrorSoundEngine {
   private bgmNodes: AudioNode[] = [];
   private bgmStepTimer: number | null = null;
   private bgmStepIndex = 0;
+  private bgmDucked = false;
 
   private ensureContext(): AudioContext | null {
     if (!this.enabled || typeof window === 'undefined') return null;
@@ -95,6 +96,14 @@ class HorrorSoundEngine {
     }
   }
 
+  public setBgmDucking(ducked: boolean): void {
+    this.bgmDucked = ducked;
+    if (this.bgmGain && this.ctx && this.bgmPlaying) {
+      const target = ducked ? 0.055 : 0.28;
+      this.bgmGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.28);
+    }
+  }
+
   public startMusic(track: MusicTrackId = this.currentTrack): void {
     this.currentTrack = track;
     if (!this.enabled || track === 'silent') {
@@ -109,8 +118,9 @@ class HorrorSoundEngine {
     if (!ctx) return;
 
     const bgmGain = ctx.createGain();
+    const targetGain = this.bgmDucked ? 0.055 : 0.28;
     bgmGain.gain.setValueAtTime(0.0001, ctx.currentTime);
-    bgmGain.gain.exponentialRampToValueAtTime(0.28, ctx.currentTime + 1.4);
+    bgmGain.gain.exponentialRampToValueAtTime(targetGain, ctx.currentTime + 1.4);
     bgmGain.connect(this.getOutputNode(ctx));
     this.bgmGain = bgmGain;
     this.bgmStepIndex = 0;
@@ -495,28 +505,70 @@ class HorrorSoundEngine {
     src.start(now);
   }
 
-  public playPhoneRing(): void {
+  /**
+   * Realistic dark-room smartphone vibration on a wooden tabletop (double low pulse + subtle rattle).
+   */
+  public playPhoneVibrate(): void {
     const ctx = this.ensureContext();
     if (!ctx) return;
     const now = ctx.currentTime;
-    [0, 0.22].forEach((offset) => {
-      const oscA = ctx.createOscillator();
-      const oscB = ctx.createOscillator();
-      const gain = ctx.createGain();
-      oscA.type = 'sine';
-      oscB.type = 'sine';
-      oscA.frequency.value = 440;
-      oscB.frequency.value = 480;
-      gain.gain.setValueAtTime(0.075, now + offset);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.17);
-      oscA.connect(gain);
-      oscB.connect(gain);
-      gain.connect(this.getOutputNode(ctx));
-      oscA.start(now + offset);
-      oscB.start(now + offset);
-      oscA.stop(now + offset + 0.18);
-      oscB.stop(now + offset + 0.18);
+
+    [0, 0.34].forEach((offset) => {
+      const dur = 0.22;
+      const t0 = now + offset;
+
+      // Low motor fundamental + 2nd harmonic
+      [68, 136].forEach((freq, idx) => {
+        const osc = ctx.createOscillator();
+        const filter = ctx.createBiquadFilter();
+        const gain = ctx.createGain();
+        osc.type = idx === 0 ? 'sawtooth' : 'triangle';
+        osc.frequency.setValueAtTime(freq, t0);
+
+        filter.type = 'lowpass';
+        filter.frequency.value = idx === 0 ? 180 : 320;
+
+        gain.gain.setValueAtTime(0.0001, t0);
+        gain.gain.linearRampToValueAtTime(idx === 0 ? 0.14 : 0.065, t0 + 0.018);
+        gain.gain.setValueAtTime(idx === 0 ? 0.13 : 0.06, t0 + dur - 0.025);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+
+        osc.connect(filter);
+        filter.connect(gain);
+        gain.connect(this.getOutputNode(ctx));
+        osc.start(t0);
+        osc.stop(t0 + dur + 0.01);
+      });
+
+      // Subtle tabletop contact rattle
+      const sampleCount = Math.floor(ctx.sampleRate * dur);
+      const buffer = ctx.createBuffer(1, sampleCount, ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < sampleCount; i++) {
+        const pulse = Math.sin((i / ctx.sampleRate) * Math.PI * 2 * 44) * 0.5 + 0.5;
+        data[i] = (Math.random() * 2 - 1) * pulse * 0.45;
+      }
+      const rattle = ctx.createBufferSource();
+      rattle.buffer = buffer;
+
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = 340;
+      bp.Q.value = 2.4;
+
+      const rGain = ctx.createGain();
+      rGain.gain.setValueAtTime(0.05, t0);
+      rGain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+
+      rattle.connect(bp);
+      bp.connect(rGain);
+      rGain.connect(this.getOutputNode(ctx));
+      rattle.start(t0);
     });
+  }
+
+  public playPhoneRing(): void {
+    this.playPhoneVibrate();
   }
 
   public playStaticBurst(durationSec = 0.28, volume = 0.09): void {
@@ -604,40 +656,67 @@ class HorrorSoundEngine {
     }
   }
 
+  /**
+   * Atmospheric vocal-bed audio cue (breath / telephone line hum / shortwave carrier)
+   * Intentionally avoids mechanical OS SpeechSynthesis TTS so dread stays uncanny and natural.
+   */
   public speakEerie(
-    text: string,
+    _text: string,
     mode: 'whisper' | 'number-station' | 'phone' | 'red-room' = 'phone',
     intensity: ScareIntensity = 'normal'
   ): void {
     if (!this.enabled || intensity === 'mild') return;
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-    try {
-      const synth = window.speechSynthesis;
-      synth.cancel();
-      const utterance = new SpeechSynthesisUtterance(text);
-      utterance.lang = 'ja-JP';
-      const voices = synth.getVoices();
-      const jaVoice = voices.find((v) => v.lang.toLowerCase().startsWith('ja'));
-      if (jaVoice) utterance.voice = jaVoice;
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
 
-      if (mode === 'whisper') {
-        utterance.rate = 0.72;
-        utterance.pitch = 0.52;
-      } else if (mode === 'number-station') {
-        utterance.rate = 0.8;
-        utterance.pitch = 0.42;
-      } else if (mode === 'red-room') {
-        utterance.rate = 0.74;
-        utterance.pitch = 0.36;
-      } else {
-        utterance.rate = 0.84;
-        utterance.pitch = 0.68;
+    if (mode === 'whisper' || mode === 'phone') {
+      // Soft close-mic breath + faint phone receiver crackle
+      this.playWhisperSweep();
+      if (mode === 'phone') {
+        this.playStaticBurst(0.18, 0.045);
       }
-      utterance.volume = Math.max(0.18, Math.min(0.88, this.volume * 0.76));
-      synth.speak(utterance);
-    } catch {
-      // silently fall back to procedural Web Audio if SpeechSynthesis is blocked
+      return;
     }
+
+    if (mode === 'number-station') {
+      // Cold shortwave telemetry double-beep + static whisper
+      this.playStaticBurst(0.24, 0.06);
+      [697, 659].forEach((freq, idx) => {
+        const osc = ctx.createOscillator();
+        const filter = ctx.createBiquadFilter();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = freq;
+        filter.type = 'bandpass';
+        filter.frequency.value = 880;
+        filter.Q.value = 4;
+        const t = now + idx * 0.24;
+        gain.gain.setValueAtTime(0.0001, t);
+        gain.gain.linearRampToValueAtTime(0.045, t + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
+        osc.connect(filter);
+        filter.connect(gain);
+        gain.connect(this.getOutputNode(ctx));
+        osc.start(t);
+        osc.stop(t + 0.2);
+      });
+      return;
+    }
+
+    // red-room: low ominous room-tone swell
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(74, now);
+    osc.frequency.exponentialRampToValueAtTime(52, now + 0.55);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(0.085, now + 0.08);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.6);
+    osc.connect(gain);
+    gain.connect(this.getOutputNode(ctx));
+    osc.start(now);
+    osc.stop(now + 0.62);
   }
 
   public playClimaxSting(
@@ -666,19 +745,43 @@ class HorrorSoundEngine {
     const volScale = intensity === 'intense' ? 1.32 : 0.96;
 
     if (variant === 'mirror-crack') {
-      this.playStaticBurst(0.36, 0.17 * volScale);
-      [1980, 2640, 3420, 4120].forEach((freq, idx) => {
-        const osc = ctx.createOscillator();
+      // Realistic multi-layer glass fracture: sharp impact crack + brittle high-band shard bursts + deep sub impact
+      const sub = ctx.createOscillator();
+      const subGain = ctx.createGain();
+      sub.type = 'sine';
+      sub.frequency.setValueAtTime(96, now);
+      sub.frequency.exponentialRampToValueAtTime(34, now + 0.42);
+      subGain.gain.setValueAtTime(0.22 * volScale, now);
+      subGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.46);
+      sub.connect(subGain);
+      subGain.connect(this.getOutputNode(ctx));
+      sub.start(now);
+      sub.stop(now + 0.48);
+
+      [0, 0.032, 0.074, 0.145].forEach((offset, idx) => {
+        const dur = idx === 0 ? 0.14 : 0.095;
+        const sampleCount = Math.floor(ctx.sampleRate * dur);
+        const buffer = ctx.createBuffer(1, sampleCount, ctx.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < sampleCount; i++) {
+          const decay = Math.exp(-i / (sampleCount * (idx === 0 ? 0.2 : 0.28)));
+          data[i] = (Math.random() * 2 - 1) * decay;
+        }
+        const src = ctx.createBufferSource();
+        src.buffer = buffer;
+
+        const hp = ctx.createBiquadFilter();
+        hp.type = 'highpass';
+        hp.frequency.value = 2800 + idx * 750;
+
         const gain = ctx.createGain();
-        osc.type = 'triangle';
-        osc.frequency.setValueAtTime(freq, now + idx * 0.025);
-        osc.frequency.exponentialRampToValueAtTime(freq * 0.6, now + idx * 0.025 + 0.24);
-        gain.gain.setValueAtTime(0.075 * volScale, now + idx * 0.025);
-        gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.025 + 0.26);
-        osc.connect(gain);
+        gain.gain.setValueAtTime((idx === 0 ? 0.24 : 0.13) * volScale, now + offset);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + offset + dur);
+
+        src.connect(hp);
+        hp.connect(gain);
         gain.connect(this.getOutputNode(ctx));
-        osc.start(now + idx * 0.025);
-        osc.stop(now + idx * 0.025 + 0.28);
+        src.start(now + offset);
       });
       return;
     }
@@ -706,20 +809,38 @@ class HorrorSoundEngine {
     }
 
     if (variant === 'bsod-corrupt' || variant === 'cctv-breach' || variant === 'radio-signal') {
-      this.playStaticBurst(0.68, 0.17 * volScale);
-      [880, 932.33, 1760, 116].forEach((freq, i) => {
+      // Analog signal rupture: harsh white-noise tear + deep sub-bass drop + CRT flyback whine (zero retro-game arpeggio)
+      this.playStaticBurst(0.62, 0.21 * volScale);
+
+      const sub = ctx.createOscillator();
+      const subGain = ctx.createGain();
+      sub.type = 'sine';
+      sub.frequency.setValueAtTime(72, now);
+      sub.frequency.exponentialRampToValueAtTime(26, now + 0.72);
+      subGain.gain.setValueAtTime(0.24 * volScale, now);
+      subGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.76);
+      sub.connect(subGain);
+      subGain.connect(this.getOutputNode(ctx));
+      sub.start(now);
+      sub.stop(now + 0.78);
+
+      // Subtle unstable 60Hz mains hum + distant high CRT carrier
+      [60, 120, 2950].forEach((freq, idx) => {
         const osc = ctx.createOscillator();
+        const filter = ctx.createBiquadFilter();
         const gain = ctx.createGain();
-        osc.type = 'square';
+        osc.type = idx === 2 ? 'sine' : 'sawtooth';
         osc.frequency.setValueAtTime(freq, now);
-        osc.frequency.setValueAtTime(freq * (i % 2 === 0 ? 1.14 : 0.72), now + 0.18);
-        osc.frequency.exponentialRampToValueAtTime(freq * 0.4, now + 0.68);
-        gain.gain.setValueAtTime(0.058 * volScale, now);
-        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.72);
-        osc.connect(gain);
+        osc.frequency.exponentialRampToValueAtTime(idx === 2 ? 1850 : freq * 0.82, now + 0.62);
+        filter.type = idx === 2 ? 'bandpass' : 'lowpass';
+        filter.frequency.value = idx === 2 ? 2200 : 280;
+        gain.gain.setValueAtTime((idx === 2 ? 0.028 : 0.08) * volScale, now);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.65);
+        osc.connect(filter);
+        filter.connect(gain);
         gain.connect(this.getOutputNode(ctx));
         osc.start(now);
-        osc.stop(now + 0.74);
+        osc.stop(now + 0.68);
       });
       return;
     }

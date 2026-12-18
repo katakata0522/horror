@@ -23,25 +23,32 @@ const DIFF_POINTS: readonly DiffPoint[] = [
   {
     id: 'lamp',
     label: '行灯の赤い光',
-    xPercent: 37,
-    yPercent: 62,
-    note: '行灯の明かりだけ、右の写真では不自然に暗く沈んでいる。',
+    xPercent: 36.5,
+    yPercent: 63,
+    note: '行灯の明かりだけ、写真 B では不自然に消えている。',
   },
   {
     id: 'shoji',
     label: '左奥の障子',
-    xPercent: 10,
-    yPercent: 44,
-    note: '左奥の障子の向こうに、首を傾げた細い影が立っている。',
+    xPercent: 20,
+    yPercent: 45,
+    note: '左の障子の向こうに、首を傾げた影が立っている。',
   },
   {
     id: 'fusuma',
     label: '半開きの襖の奥',
-    xPercent: 64,
-    yPercent: 48,
-    note: '……さっきまで暗かった襖の隙間が、少しだけ広がっている。目が、合っている。',
+    xPercent: 64.5,
+    yPercent: 39,
+    note: '……さっきまで暗かった襖の奥から、こちらを見ている。',
   },
 ];
+
+interface TapRipple {
+  id: number;
+  xPercent: number;
+  yPercent: number;
+  hit: boolean;
+}
 
 export function SpotAnomalyExperience({
   intensity,
@@ -53,50 +60,75 @@ export function SpotAnomalyExperience({
   onOpenRelatedStory,
 }: SpotAnomalyExperienceProps) {
   const [found, setFound] = useState<string[]>([]);
-  const [compareMode, setCompareMode] = useState<'side-by-side' | 'overlay'>('side-by-side');
+  const [compareMode, setCompareMode] = useState<'side-by-side' | 'overlay'>(() =>
+    typeof window !== 'undefined' && window.innerWidth < 768 ? 'overlay' : 'side-by-side'
+  );
   const [peekingOriginal, setPeekingOriginal] = useState(false);
   const [showHints, setShowHints] = useState(false);
+  const [ripple, setRipple] = useState<TapRipple | null>(null);
   const [statusText, setStatusText] = useState(
-    '写真 A と写真 B を見比べ、写真 B のおかしな場所を三か所クリックしてください。'
+    '写真 B の違う場所を3か所見つけてください。'
   );
   const [apparitionPeek, setApparitionPeek] = useState(false);
   const [scareVisible, setScareVisible] = useState(false);
   const timerRef = useRef<number | null>(null);
+  const rippleTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
+    const preloadSources = [
+      HORROR_ASSETS.spotRoomClean,
+      HORROR_ASSETS.spotRoomDiff,
+      HORROR_ASSETS.spotRoomDiffEyes,
+    ];
+    preloadSources.forEach((src) => {
+      const img = new Image();
+      img.src = src;
+    });
+
     return () => {
       if (timerRef.current) window.clearTimeout(timerRef.current);
+      if (rippleTimerRef.current) window.clearTimeout(rippleTimerRef.current);
     };
   }, []);
+
+  const triggerRipple = (xPercent: number, yPercent: number, hit: boolean) => {
+    if (rippleTimerRef.current) window.clearTimeout(rippleTimerRef.current);
+    setRipple({ id: Date.now(), xPercent, yPercent, hit });
+    rippleTimerRef.current = window.setTimeout(() => setRipple(null), 550);
+  };
 
   const firstTwoFound = found.includes('lamp') && found.includes('shoji');
 
   const handleSelectDiff = (point: DiffPoint) => {
     if (scareVisible || found.length >= DIFF_POINTS.length) return;
 
-    // Prevent premature 1-click completion on the final trap
     if (point.id === 'fusuma' && !firstTwoFound) {
       soundEngine.playStaticBurst(0.08, 0.04);
-      setStatusText(
-        '半開きの襖の奥は、今はただ真っ暗に見える……先に他の2つの違いを探してみよう。'
-      );
+      triggerRipple(point.xPercent, point.yPercent, false);
+      setStatusText('襖の奥はまだ真っ暗だ。先に別の違いを2か所見つけてください。');
+      return;
+    }
+
+    if (found.includes(point.id)) {
+      const remaining = DIFF_POINTS.length - found.length;
+      setStatusText(`ここは確認済み。残り${remaining}か所を探してください。`);
       return;
     }
 
     soundEngine.playCameraClick();
-    const next = found.includes(point.id) ? found : [...found, point.id];
+    triggerRipple(point.xPercent, point.yPercent, true);
+    const next = [...found, point.id];
     setFound(next);
 
     if (next.includes('lamp') && next.includes('shoji') && !next.includes('fusuma')) {
       setApparitionPeek(true);
       soundEngine.playHeartbeat();
-      setStatusText(
-        `${point.note} ……あと一か所。右の「半開きの襖の奥」を、もう一度よく見てください。`
-      );
+      setStatusText(`${point.note} ……あと1か所。半開きの襖の奥を、もう一度よく見てください。`);
       return;
     }
 
-    setStatusText(point.note);
+    const remaining = DIFF_POINTS.length - next.length;
+    setStatusText(remaining > 0 ? `${point.note}（残り${remaining}か所）` : point.note);
 
     if (next.length >= DIFF_POINTS.length) {
       setApparitionPeek(true);
@@ -120,8 +152,10 @@ export function SpotAnomalyExperience({
       handleSelectDiff(hit);
     } else {
       soundEngine.playStaticBurst(0.07, 0.035);
+      triggerRipple(x, y, false);
+      const remaining = DIFF_POINTS.length - found.length;
       setStatusText(
-        'そこは二枚とも同じに見える。明かりの具合や、奥の建具のあたりをもう少し見比べてみる。'
+        `そこは二枚とも同じに見える。明かりや建具の奥を見比べてみる。（残り${remaining}か所）`
       );
     }
   };
@@ -133,59 +167,45 @@ export function SpotAnomalyExperience({
     setPeekingOriginal(false);
     setApparitionPeek(false);
     setScareVisible(false);
-    setStatusText(
-      '写真 A と写真 B を見比べ、写真 B のおかしな場所を三か所クリックしてください。'
-    );
+    setStatusText('写真 B の違う場所を3か所見つけてください。');
   };
+
+  const remainingCount = DIFF_POINTS.length - found.length;
+
+  const photoBSrc = peekingOriginal
+    ? HORROR_ASSETS.spotRoomClean
+    : apparitionPeek
+      ? HORROR_ASSETS.spotRoomDiffEyes
+      : HORROR_ASSETS.spotRoomDiff;
 
   const renderPhotoB = () => (
     <figure className="overflow-hidden border border-white/15 bg-[#08080A]">
       <div
         onClick={handlePhotoBClick}
-        className="relative aspect-[4/3] w-full cursor-crosshair select-none"
+        className="relative aspect-[4/3] w-full cursor-crosshair select-none touch-manipulation"
       >
         <img
-          src={HORROR_ASSETS.redRoom}
-          alt={peekingOriginal ? '基準となる和室写真 A' : '間違い探し対象の和室写真 B'}
+          src={photoBSrc}
+          alt={peekingOriginal ? '基準の和室写真 A' : '間違い探しの和室写真 B'}
           referrerPolicy="no-referrer"
           className="h-full w-full object-cover"
         />
 
         {!peekingOriginal && (
           <>
-            {/* Difference 1: red lantern extinguished in Photo B */}
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute top-[55%] left-[33.5%] h-[14%] w-[6.5%] rounded-xs bg-[#0B0607]/92 shadow-[0_0_22px_10px_rgba(8,5,6,0.92)]"
-            />
-            {/* Difference 2: tilted human silhouette behind the left shoji paper panes */}
-            <svg
-              viewBox="0 0 60 120"
-              aria-hidden="true"
-              className="pointer-events-none absolute top-[28%] left-[1.5%] h-[42%] w-[14%] opacity-85 blur-[0.8px]"
-            >
-              <ellipse cx="32" cy="26" rx="11" ry="14" transform="rotate(14 32 26)" fill="#070506" />
-              <path
-                d="M12 120 C13 74 18 50 30 48 C43 46 49 72 50 120 Z"
-                fill="#070506"
-              />
-            </svg>
-            {/* Difference 3: pale eyes emerge inside the dark fusuma crack only after first 2 diffs */}
-            {apparitionPeek && (
-              <div
+            {/* Tactile click/tap ripple */}
+            {ripple && (
+              <span
+                key={ripple.id}
                 aria-hidden="true"
-                className="pointer-events-none absolute top-[24%] left-[56%] h-[48%] w-[14%] overflow-hidden"
-              >
-                <img
-                  src={HORROR_ASSETS.paleEyesCrack}
-                  alt=""
-                  referrerPolicy="no-referrer"
-                  className="h-full w-full object-cover object-center opacity-85 contrast-125 transition-opacity duration-500"
-                />
-              </div>
+                style={{ left: `${ripple.xPercent}%`, top: `${ripple.yPercent}%` }}
+                className={`pointer-events-none absolute h-10 w-10 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 animate-ping ${
+                  ripple.hit ? 'border-[#DC2626]' : 'border-white/50'
+                }`}
+              />
             )}
 
-            {/* Show discovered check markers, or subtle rings only when hints are enabled */}
+            {/* Discovered check markers, or subtle rings when hints are enabled */}
             {DIFF_POINTS.map((point) => {
               const isFound = found.includes(point.id);
               const lockedFusuma = point.id === 'fusuma' && !firstTwoFound;
@@ -200,31 +220,53 @@ export function SpotAnomalyExperience({
                   }}
                   aria-label={`写真 B の「${point.label}」を指摘する`}
                   style={{ left: `${point.xPercent}%`, top: `${point.yPercent}%` }}
-                  className={`absolute flex h-12 w-12 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#DC2626] ${
+                  className={`absolute flex h-11 w-11 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#DC2626] ${
                     isFound
-                      ? 'border-[#DC2626] bg-[#7F1D1D]/45 text-white'
-                      : 'border-white/35 bg-black/30 text-transparent hover:border-white/70'
+                      ? 'border-[#EF4444] bg-[#7F1D1D]/55 text-white'
+                      : 'border-white/70 bg-black/40 text-white/75 hover:border-[#EF4444]'
                   }`}
                 >
-                  <Check className="h-4 w-4" aria-hidden="true" />
+                  <Check className={`h-4 w-4 ${isFound ? 'opacity-100' : 'opacity-40'}`} aria-hidden="true" />
                 </button>
               );
             })}
           </>
         )}
       </div>
-      <figcaption className="flex items-center justify-between gap-3 border-t border-white/10 px-4 py-2 text-xs">
-        <span className={peekingOriginal ? 'text-[#A39D93]' : 'text-[#FCA5A5]'}>
-          {peekingOriginal ? '写真 A（基準を表示中）' : '写真 B（違う箇所を直接クリック）'}
+      <figcaption className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 px-4 py-2.5 text-xs">
+        <span className={peekingOriginal ? 'text-[#FAF7F2]' : 'text-[#FCA5A5]'}>
+          {peekingOriginal ? '写真 A を表示中（離すと写真 B）' : '写真 B（違う場所をタップ）'}
         </span>
         {compareMode === 'overlay' && (
           <button
             type="button"
             aria-pressed={peekingOriginal}
-            onClick={() => setPeekingOriginal((v) => !v)}
-            className="whitespace-nowrap border border-white/20 bg-[#141418] px-3 py-1 text-xs font-medium text-[#EAE6DF] transition-colors duration-150 hover:border-white/45"
+            onPointerDown={(e) => {
+              e.preventDefault();
+              setPeekingOriginal(true);
+            }}
+            onPointerUp={() => setPeekingOriginal(false)}
+            onPointerLeave={() => setPeekingOriginal(false)}
+            onPointerCancel={() => setPeekingOriginal(false)}
+            onKeyDown={(e) => {
+              if (e.key === ' ' || e.key === 'Enter') {
+                e.preventDefault();
+                setPeekingOriginal(true);
+              }
+            }}
+            onKeyUp={(e) => {
+              if (e.key === ' ' || e.key === 'Enter') {
+                e.preventDefault();
+                setPeekingOriginal(false);
+              }
+            }}
+            className={`select-none touch-none whitespace-nowrap border px-3.5 py-1.5 text-xs font-medium transition-colors duration-150 ${
+              peekingOriginal
+                ? 'border-[#EAE6DF] bg-[#EAE6DF] text-[#0B0B0D]'
+                : 'border-white/25 bg-[#141418] text-[#EAE6DF] hover:border-white/50'
+            }`}
           >
-            {peekingOriginal ? '写真 B へ戻す' : '写真 A に切り替えて比較'}
+            長押しで写真 A と比較
           </button>
         )}
       </figcaption>
@@ -232,21 +274,32 @@ export function SpotAnomalyExperience({
   );
 
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-col gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-4">
+    <div className="mx-auto flex w-full max-w-5xl flex-col gap-5">
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-white/10 pb-3.5">
         <div>
           <h2 className="font-display text-2xl tracking-[0.04em] text-[#FAF7F2] sm:text-3xl">
             開かずの襖・間違い探し
           </h2>
-          <p className="mt-1 text-sm text-[#A39D93]">
-            観察記録 · 見つけた違い{' '}
-            <span className="tabular-nums text-[#EAE6DF]">
-              {found.length} / {DIFF_POINTS.length}
-            </span>
-          </p>
+          <div className="mt-1.5 flex items-center gap-3">
+            <div className="flex items-center gap-1.5" aria-hidden="true">
+              {DIFF_POINTS.map((p) => (
+                <span
+                  key={p.id}
+                  className={`h-2.5 w-2.5 rounded-full border transition-colors duration-200 ${
+                    found.includes(p.id)
+                      ? 'border-[#DC2626] bg-[#DC2626]'
+                      : 'border-white/35 bg-transparent'
+                  }`}
+                />
+              ))}
+            </div>
+            <p className="text-xs font-medium text-[#EAE6DF] tabular-nums sm:text-sm">
+              {remainingCount > 0 ? `残り ${remainingCount} か所` : '3 / 3 発見'}
+            </p>
+          </div>
         </div>
 
-        {/* Comparison mode segmented toggle for effortless desktop & mobile play */}
+        {/* Comparison mode toggle */}
         <div
           role="group"
           aria-label="比較表示モード"
@@ -277,7 +330,7 @@ export function SpotAnomalyExperience({
                 : 'text-[#A39D93] hover:text-white'
             }`}
           >
-            重ねて比較
+            切替で比較
           </button>
         </div>
       </div>
@@ -288,14 +341,14 @@ export function SpotAnomalyExperience({
           <figure className="overflow-hidden border border-white/15 bg-[#08080A]">
             <div className="relative aspect-[4/3] w-full">
               <img
-                src={HORROR_ASSETS.redRoom}
-                alt="左側の基準となる和室写真"
+                src={HORROR_ASSETS.spotRoomClean}
+                alt="基準となる和室写真 A"
                 referrerPolicy="no-referrer"
                 className="h-full w-full object-cover"
               />
             </div>
-            <figcaption className="border-t border-white/10 px-4 py-2 text-xs text-[#A39D93]">
-              写真 A（基準）
+            <figcaption className="border-t border-white/10 px-4 py-2.5 text-xs text-[#A39D93]">
+              写真 A
             </figcaption>
           </figure>
           {renderPhotoB()}
@@ -304,25 +357,27 @@ export function SpotAnomalyExperience({
         <div className="mx-auto w-full max-w-2xl">{renderPhotoB()}</div>
       )}
 
-      {/* Status + collapsible hint drawer */}
-      <div className="space-y-4 border-t border-white/10 pt-4">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-sm leading-relaxed text-[#C7C1B7]">{statusText}</p>
+      {/* Status + compact hint toggle */}
+      <div className="space-y-3 border-t border-white/10 pt-4">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <p className="jp-phrase text-sm leading-relaxed text-[#E2DDD4] sm:text-[15px]">
+            {statusText}
+          </p>
           <button
             type="button"
             aria-expanded={showHints}
             onClick={() => setShowHints((prev) => !prev)}
-            className="inline-flex shrink-0 items-center gap-2 self-start whitespace-nowrap border border-white/15 bg-[#141418] px-3.5 py-2 text-xs font-medium text-[#C7C1B7] transition-colors duration-150 hover:border-white/40 hover:text-white sm:self-auto"
+            className="inline-flex shrink-0 items-center gap-1.5 self-start whitespace-nowrap border border-white/15 bg-[#141418] px-3.5 py-2 text-xs font-medium text-[#C7C1B7] transition-colors duration-150 hover:border-white/40 hover:text-white sm:self-auto"
           >
             <HelpCircle className="h-3.5 w-3.5 text-[#FCA5A5]" aria-hidden="true" />
-            <span>{showHints ? 'ヒントを隠す' : '見つからない時のヒント'}</span>
+            <span>{showHints ? 'ヒントを閉じる' : 'ヒント'}</span>
           </button>
         </div>
 
         {showHints && (
           <div className="border border-white/10 bg-[#121216] p-4">
-            <p className="text-xs text-[#9E988E]">
-              先に2つの違いを見つけると、3つ目の「半開きの襖の奥」に変化が現れます。
+            <p className="jp-phrase text-xs text-[#9E988E]">
+              先に2つ見つけると、3つ目の違いが現れます。
             </p>
             <div className="mt-3 flex flex-wrap gap-2">
               {DIFF_POINTS.map((point) => {
@@ -340,7 +395,7 @@ export function SpotAnomalyExperience({
                         : 'border-white/15 bg-[#0B0B0D] text-[#C7C1B7] hover:border-white/40 hover:text-white'
                     }`}
                   >
-                    {locked ? '？？？' : point.label}
+                    {locked ? '？？？' : done ? `済：${point.label}` : point.label}
                   </button>
                 );
               })}

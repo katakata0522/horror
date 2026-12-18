@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ChevronRight, MessageSquare, Phone, PhoneOff, Volume2 } from 'lucide-react';
 import { HORROR_ASSETS } from '../../data/assets';
 import type { ExperienceContinuationProps, ScareIntensity } from '../../types/horror';
-import { formatHorrorClock } from '../../utils/archiveLogic';
+import { formatMidnightClock } from '../../utils/archiveLogic';
 import { soundEngine } from '../../utils/soundEngine';
 import { ScareOverlay } from '../ScareOverlay';
 
@@ -35,11 +35,13 @@ export function MidnightCallExperience({
   const [lineIndex, setLineIndex] = useState(0);
   const [callSeconds, setCallSeconds] = useState(0);
   const [speakerOn, setSpeakerOn] = useState(false);
+  const [rejectBlocked, setRejectBlocked] = useState(false);
   const [scareVisible, setScareVisible] = useState(false);
-  const [clockLabel] = useState(() => formatHorrorClock());
+  const [clockLabel] = useState(() => formatMidnightClock());
 
   const ringIntervalRef = useRef<number | null>(null);
   const secondsIntervalRef = useRef<number | null>(null);
+  const rejectTimerRef = useRef<number | null>(null);
   const scriptTimersRef = useRef<number[]>([]);
 
   const clearScriptTimers = () => {
@@ -55,6 +57,10 @@ export function MidnightCallExperience({
     if (secondsIntervalRef.current) {
       window.clearInterval(secondsIntervalRef.current);
       secondsIntervalRef.current = null;
+    }
+    if (rejectTimerRef.current) {
+      window.clearTimeout(rejectTimerRef.current);
+      rejectTimerRef.current = null;
     }
     clearScriptTimers();
     soundEngine.stopSpeech();
@@ -91,9 +97,9 @@ export function MidnightCallExperience({
 
   useEffect(() => {
     if (phase === 'ringing') {
-      soundEngine.playPhoneRing();
+      soundEngine.playPhoneVibrate();
       ringIntervalRef.current = window.setInterval(() => {
-        soundEngine.playPhoneRing();
+        soundEngine.playPhoneVibrate();
       }, 2400);
     }
     return () => {
@@ -110,6 +116,7 @@ export function MidnightCallExperience({
 
   const handleAnswer = () => {
     clearAllTimers();
+    setRejectBlocked(false);
     setPhase('connected');
     setLineIndex(0);
     setCallSeconds(0);
@@ -122,6 +129,18 @@ export function MidnightCallExperience({
     }, 1000);
 
     scheduleFromLine(0);
+  };
+
+  const handleReject = () => {
+    if (phase !== 'ringing' || rejectBlocked) return;
+    setRejectBlocked(true);
+    soundEngine.playStaticBurst(0.22, 0.11);
+    soundEngine.playAnalogGlitchTear();
+    if (rejectTimerRef.current) window.clearTimeout(rejectTimerRef.current);
+    rejectTimerRef.current = window.setTimeout(() => {
+      rejectTimerRef.current = null;
+      handleAnswer();
+    }, 520);
   };
 
   const handleAdvanceLine = () => {
@@ -152,6 +171,7 @@ export function MidnightCallExperience({
     setLineIndex(0);
     setCallSeconds(0);
     setSpeakerOn(false);
+    setRejectBlocked(false);
     setScareVisible(false);
   };
 
@@ -173,9 +193,13 @@ export function MidnightCallExperience({
         <p className="tabular-nums text-sm text-[#A39D93]">現在時刻 {clockLabel}</p>
       </div>
 
-      <div className="grid items-center gap-8 lg:grid-cols-[340px_1fr]">
+      <div className="flex flex-col items-center gap-6 py-2">
         {/* Authentic dark smartphone incoming call screen */}
-        <div className="ui-phone relative mx-auto flex h-[600px] w-full max-w-[318px] flex-col justify-between overflow-hidden rounded-[46px] border-[4px] border-[#26262A] bg-[#040406] px-5 pt-3.5 pb-3 shadow-[0_24px_70px_rgba(0,0,0,0.85)]">
+        <div
+          className={`ui-phone relative mx-auto flex h-[548px] w-full max-w-[318px] flex-col justify-between overflow-hidden rounded-[44px] border-[4px] border-[#26262A] bg-[#040406] px-5 pt-3.5 pb-3 shadow-[0_24px_70px_rgba(0,0,0,0.85)] sm:h-[604px] sm:max-w-[322px] ${
+            rejectBlocked ? 'animate-glitch-shift' : ''
+          }`}
+        >
           {/* Subtle dark iOS wallpaper depth gradient */}
           <div
             aria-hidden="true"
@@ -238,13 +262,17 @@ export function MidnightCallExperience({
           <div className="relative z-10 mt-10 flex flex-1 flex-col items-center text-center">
             <p
               data-testid="phone-call-sublabel"
-              className="text-[14px] font-normal tracking-normal text-white/60 tabular-nums"
+              className={`text-[14px] font-normal tracking-normal tabular-nums ${
+                rejectBlocked ? 'font-medium text-[#FF453A]' : 'text-white/60'
+              }`}
             >
-              {phase === 'ringing'
-                ? '非通知'
-                : phase === 'connected'
-                  ? formattedDuration
-                  : '通話終了'}
+              {rejectBlocked
+                ? '拒否できません'
+                : phase === 'ringing'
+                  ? '非通知'
+                  : phase === 'connected'
+                    ? formattedDuration
+                    : '通話終了'}
             </p>
             <p
               data-testid="phone-caller-name"
@@ -307,13 +335,15 @@ export function MidnightCallExperience({
                 <div className="flex flex-col items-center gap-2">
                   <button
                     type="button"
-                    onClick={handleAnswer}
+                    onClick={handleReject}
                     aria-label="拒否"
                     className="flex h-[64px] w-[64px] items-center justify-center rounded-full bg-[#FF3B30] text-white transition-transform duration-150 hover:bg-[#FF453A] active:scale-95"
                   >
                     <PhoneOff className="h-6 w-6" aria-hidden="true" />
                   </button>
-                  <span className="text-[12px] font-normal text-white/85">拒否</span>
+                  <span className="text-[12px] font-normal text-white/85">
+                    {rejectBlocked ? '応答中…' : '拒否'}
+                  </span>
                 </div>
 
                 <div className="flex flex-col items-center gap-2">
@@ -390,37 +420,14 @@ export function MidnightCallExperience({
           </div>
         </div>
 
-        {/* Context & transcript side log */}
-        <div className="space-y-6">
-          <div>
-            <h3 className="font-serif text-xl font-bold text-[#EAE6DF]">
-              通話ログと状況記録
-            </h3>
-            <p className="mt-2 text-sm leading-relaxed text-[#A39D93]">
-              午前二時を過ぎてから非通知で鳴り、拒否を押しても勝手に繋がったという話が何件も残っている。通話の途中で受話器の奥から自分の部屋と同じ生活音が聞こえたら、その時にはもう外ではない。
-            </p>
-          </div>
-
-          <div className="border-t border-white/10 pt-5">
-            <p className="text-sm font-semibold text-[#EAE6DF]">文字起こし履歴</p>
-            <ul className="mt-3 space-y-2.5 text-sm text-[#C7C1B7]">
-              {phase === 'ringing' && (
-                <li className="text-[#9E988E]">着信に応答すると通話記録が表示されます。</li>
-              )}
-              {phase !== 'ringing' &&
-                CALL_TRANSCRIPT.slice(0, phase === 'connected' ? lineIndex + 1 : CALL_TRANSCRIPT.length).map(
-                  (line, i) => (
-                    <li key={i} className="leading-relaxed">
-                      <span className="mr-3 tabular-nums text-xs text-[#9E988E]">
-                        00:0{i * 2 + 1}
-                      </span>
-                      <span>{line}</span>
-                    </li>
-                  )
-                )}
-            </ul>
-          </div>
-        </div>
+        {/* Minimal ambient cue beneath smartphone (no duplicate live transcript) */}
+        <p className="jp-phrase max-w-md text-center text-sm leading-relaxed text-[#A39D93]">
+          {phase === 'ringing'
+            ? '暗い部屋でスマートフォンが震え続けている。応答か拒否を選んでください。'
+            : phase === 'connected'
+              ? '通話中。途中で切ることもできます。'
+              : '通話が切れ、直後に非通知のメッセージが届きました。'}
+        </p>
       </div>
 
       <ScareOverlay

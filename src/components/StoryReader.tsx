@@ -79,38 +79,39 @@ export function StoryReader({
 
       {/* Quiet editorial reader toolbar with unified 音量・設定 popover */}
       <div className="sticky top-0 z-30 border-b border-white/10 bg-[#0B0B0D]/95 backdrop-blur-sm">
-        <div className="mx-auto flex max-w-4xl items-center justify-between gap-3 px-6 py-3.5">
+        <div className="mx-auto flex max-w-4xl items-center justify-between gap-2 px-4 py-3 sm:gap-3 sm:px-6 sm:py-3.5">
           <button
             type="button"
             onClick={onClose}
-            className="inline-flex items-center gap-2 whitespace-nowrap text-sm font-medium text-[#D6D0C6] transition-colors duration-150 hover:text-white"
+            className="inline-flex items-center gap-1.5 whitespace-nowrap text-sm font-medium text-[#D6D0C6] transition-colors duration-150 hover:text-white sm:gap-2"
           >
             <ArrowLeft className="h-4 w-4" aria-hidden="true" />
             <span>一覧へ戻る</span>
           </button>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2">
             <button
               type="button"
               onClick={() => setLargeText((v) => !v)}
               aria-pressed={largeText}
-              className="whitespace-nowrap border border-white/15 bg-[#141418] px-3 py-1.5 text-xs font-medium text-[#EAE6DF] transition-colors duration-150 hover:border-white/35"
+              className="whitespace-nowrap border border-white/15 bg-[#141418] px-2.5 py-1.5 text-xs font-medium text-[#EAE6DF] transition-colors duration-150 hover:border-white/35 sm:px-3"
             >
-              文字：{largeText ? '大きめ' : '標準'}
+              文字：{largeText ? '大' : '標準'}
             </button>
 
             <button
               type="button"
               onClick={() => onToggleBookmark(story.id)}
               aria-pressed={isBookmarked}
-              className={`inline-flex items-center gap-1.5 whitespace-nowrap border px-3 py-1.5 text-xs font-medium transition-colors duration-150 ${
+              aria-label={isBookmarked ? 'しおりを解除' : 'しおりに保存'}
+              className={`inline-flex items-center gap-1.5 whitespace-nowrap border px-2.5 py-1.5 text-xs font-medium transition-colors duration-150 sm:px-3 ${
                 isBookmarked
                   ? 'border-[#DC2626] bg-[#7F1D1D]/30 text-[#FAF7F2]'
                   : 'border-white/15 bg-[#141418] text-[#EAE6DF] hover:border-white/35'
               }`}
             >
               <Bookmark className="h-3.5 w-3.5" aria-hidden="true" />
-              <span className="hidden sm:inline">{isBookmarked ? 'しおり済み' : 'しおりに保存'}</span>
+              <span className="hidden sm:inline">{isBookmarked ? '保存済' : 'しおり'}</span>
             </button>
 
             <SettingsPopover
@@ -194,7 +195,7 @@ export function StoryReader({
             onClick={onClose}
             className="text-sm font-medium text-[#A39D93] transition-colors duration-150 hover:text-[#EAE6DF]"
           >
-            怖い話の一覧へ戻る
+            一覧へ戻る
           </button>
 
           <button
@@ -202,7 +203,7 @@ export function StoryReader({
             onClick={onNextStory}
             className="inline-flex items-center gap-2 whitespace-nowrap bg-[#9F1219] px-5 py-2.5 text-sm font-semibold text-[#FAF7F2] transition-colors duration-150 hover:bg-[#B91C1C]"
           >
-            <span>次の話を読む</span>
+            <span>次の話へ</span>
             <ChevronRight className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>

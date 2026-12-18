@@ -153,7 +153,7 @@ export function AudioControlsBar({
                   onClick={() => onChangeIntensity(opt.value)}
                   className={`whitespace-nowrap px-2 py-1.5 text-xs font-medium transition-colors duration-150 ${
                     active
-                      ? 'bg-[#B91C1C] text-white'
+                      ? 'bg-[#9F1219] text-[#FAF7F2]'
                       : 'text-[#A39D93] hover:text-[#EAE6DF]'
                   }`}
                 >

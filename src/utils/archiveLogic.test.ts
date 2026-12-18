@@ -4,11 +4,15 @@ import {
   DEFAULT_PREFERENCES,
   DEFAULT_PROGRESS,
   TOTAL_TRAIN_ENDINGS,
+  buildMirrorClimaxSubline,
   createNextRedRoomPopup,
   evaluateCctvReport,
   filterStories,
   formatHorrorClock,
+  formatMidnightClock,
   formatRedRoomRosterTimestamp,
+  formatVisitorCounter,
+  getMirrorAnswerReaction,
   getNextRecommendedExperience,
   getVisitorRank,
   markExperienceCompleted,
@@ -232,7 +236,7 @@ test('createNextRedRoomPopup differentiates yes, no, and close choices and escal
   assert.ok(fourth.xPercent >= 25 && fourth.xPercent <= 75);
 });
 
-test('evaluateCctvReport validates camera matches and completes after final round', () => {
+test('evaluateCctvReport validates all 4 ascending camera rounds and completes on CAM-04', () => {
   const wrong = evaluateCctvReport(0, 'CAM-02');
   assert.equal(wrong.correct, false);
   assert.equal(wrong.finished, false);
@@ -243,16 +247,33 @@ test('evaluateCctvReport validates camera matches and completes after final roun
   assert.equal(r1.finished, false);
   assert.equal(r1.nextRoundIndex, 1);
 
-  const r3 = evaluateCctvReport(2, 'CAM-04');
+  const r2 = evaluateCctvReport(1, 'CAM-02');
+  assert.equal(r2.correct, true);
+  assert.equal(r2.finished, false);
+  assert.equal(r2.nextRoundIndex, 2);
+
+  const r3 = evaluateCctvReport(2, 'CAM-03');
   assert.equal(r3.correct, true);
-  assert.equal(r3.finished, true);
+  assert.equal(r3.finished, false);
+  assert.equal(r3.nextRoundIndex, 3);
+
+  const r4 = evaluateCctvReport(3, 'CAM-04');
+  assert.equal(r4.correct, true);
+  assert.equal(r4.finished, true);
 });
 
-test('getVisitorRank, formatHorrorClock, formatRedRoomRosterTimestamp, and getNextRecommendedExperience work as expected', () => {
+test('getVisitorRank, clocks, visitor counter, mirror reactions, and next recommended experience work as expected', () => {
   assert.equal(getVisitorRank(0, 0).label, '未確認');
   assert.equal(getVisitorRank(6, 6).label, '深層閲覧者');
   assert.equal(getVisitorRank(9, 10, true).label, '四〇四号室の観測者');
   assert.equal(formatHorrorClock(new Date(2026, 0, 1, 2, 7)), '02:07');
+  assert.equal(formatMidnightClock(new Date(2026, 0, 1, 16, 14, 9)), '02:14');
+  assert.equal(formatMidnightClock(new Date(2026, 0, 1, 16, 14, 9), true), '02:14:09');
+  assert.equal(formatMidnightClock(new Date(2026, 0, 1, 3, 5, 42), true), '03:05:42');
+  assert.equal(formatVisitorCounter(4183, 1, 2, 3), '004189');
+  assert.ok(getMirrorAnswerReaction(0, '明るくついている').includes('明るくついている'));
+  assert.ok(getMirrorAnswerReaction(3, '本当は気づいている').includes('気づいている'));
+  assert.ok(buildMirrorClimaxSubline(['明るくついている', '', '', '']).includes('明るい部屋'));
   assert.equal(
     formatRedRoomRosterTimestamp(new Date(2026, 11, 18, 2, 14)),
     '2026/12/18 02:14　閲覧者（現在の端末）'

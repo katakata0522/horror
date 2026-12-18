@@ -15,6 +15,7 @@ import type {
 import {
   DEFAULT_PREFERENCES,
   DEFAULT_PROGRESS,
+  formatVisitorCounter,
   markExperienceCompleted,
   markStoryRead,
   parseArchiveProgress,
@@ -36,6 +37,14 @@ import { VhsCanvasOverlay } from './components/VhsCanvasOverlay';
 
 const STORAGE_KEY = 'shinya_etsuran_progress_v1';
 const PREFS_STORAGE_KEY = 'shinya_etsuran_prefs_v1';
+const VISITS_STORAGE_KEY = 'shinya_etsuran_visits_v1';
+const VISITS_SESSION_KEY = 'shinya_etsuran_visit_counted_v1';
+
+const QUIET_TENSION_EXPERIENCES: ReadonlySet<ExperienceId> = new Set([
+  'midnight-call',
+  'cctv-404',
+  'cursed-radio',
+]);
 
 type ActiveSection = 'experiences' | 'stories' | null;
 
@@ -69,12 +78,39 @@ export default function App() {
     const expParam = new URLSearchParams(window.location.search).get('exp') as ExperienceId | null;
     return expParam && HORROR_EXPERIENCES.some((e) => e.id === expParam) ? expParam : null;
   });
-  const [activeStory, setActiveStory] = useState<HorrorStory | null>(null);
+  const [activeStory, setActiveStory] = useState<HorrorStory | null>(() => {
+    if (typeof window === 'undefined') return null;
+    const storyParam = new URLSearchParams(window.location.search).get('story');
+    if (!storyParam) return null;
+    const initialProgress = parseArchiveProgress(window.localStorage.getItem(STORAGE_KEY));
+    return (
+      HORROR_STORIES.find(
+        (s) => s.id === storyParam && (!s.secretOnly || initialProgress.secretUnlocked)
+      ) ?? null
+    );
+  });
+  const [visitCount] = useState<number>(() => {
+    if (typeof window === 'undefined') return 1;
+    try {
+      const prev = Number.parseInt(window.localStorage.getItem(VISITS_STORAGE_KEY) ?? '0', 10);
+      const safePrev = Number.isFinite(prev) && prev >= 0 ? prev : 0;
+      if (!window.sessionStorage.getItem(VISITS_SESSION_KEY)) {
+        const next = safePrev + 1;
+        window.localStorage.setItem(VISITS_STORAGE_KEY, String(next));
+        window.sessionStorage.setItem(VISITS_SESSION_KEY, '1');
+        return next;
+      }
+      return Math.max(1, safePrev);
+    } catch {
+      return 1;
+    }
+  });
   const [recordOpen, setRecordOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [activeSection, setActiveSection] = useState<ActiveSection>(null);
   const [musicPlaying, setMusicPlaying] = useState(false);
+  const [secretUnlockNotice, setSecretUnlockNotice] = useState(false);
 
   const { intensity, soundEnabled, musicTrack, volume } = prefs;
 
@@ -147,6 +183,49 @@ export default function App() {
       soundEngine.stopSpeech();
     };
   }, []);
+
+  // Duck BGM gently during quiet-tension interactive experiences so audio cues & silence hit harder
+  useEffect(() => {
+    const shouldDuck = Boolean(activeExperience && QUIET_TENSION_EXPERIENCES.has(activeExperience));
+    soundEngine.setBgmDucking(shouldDuck);
+    return () => {
+      soundEngine.setBgmDucking(false);
+    };
+  }, [activeExperience]);
+
+  // Sync browser Back / Forward navigation (including mobile swipe-back) cleanly between views
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const syncFromUrl = () => {
+      const params = new URLSearchParams(window.location.search);
+      const expParam = params.get('exp') as ExperienceId | null;
+      const storyParam = params.get('story');
+
+      if (expParam && HORROR_EXPERIENCES.some((e) => e.id === expParam)) {
+        setActiveStory(null);
+        setActiveExperience(expParam);
+        return;
+      }
+
+      if (storyParam) {
+        const matched = HORROR_STORIES.find(
+          (s) => s.id === storyParam && (!s.secretOnly || progress.secretUnlocked)
+        );
+        if (matched) {
+          setActiveExperience(null);
+          setActiveStory(matched);
+          return;
+        }
+      }
+
+      soundEngine.stopSpeech();
+      setActiveExperience(null);
+      setActiveStory(null);
+    };
+
+    window.addEventListener('popstate', syncFromUrl);
+    return () => window.removeEventListener('popstate', syncFromUrl);
+  }, [progress.secretUnlocked]);
 
   useEffect(() => {
     if (!mobileMenuOpen) return;
@@ -235,27 +314,49 @@ export default function App() {
     }
   }, [soundEnabled]);
 
+  const pushRouteUrl = useCallback((params: { exp?: ExperienceId; story?: string } | null) => {
+    if (typeof window === 'undefined') return;
+    const url = new URL(window.location.href);
+    url.searchParams.delete('exp');
+    url.searchParams.delete('story');
+    if (params?.exp) url.searchParams.set('exp', params.exp);
+    if (params?.story) url.searchParams.set('story', params.story);
+    const nextHref = `${url.pathname}${url.search}${url.hash}`;
+    const state = params?.exp
+      ? { shinyaView: 'experience', id: params.exp }
+      : params?.story
+        ? { shinyaView: 'story', id: params.story }
+        : { shinyaView: 'home' };
+    window.history.pushState(state, '', nextHref);
+  }, []);
+
   const handleOpenExperience = useCallback(
     (id: ExperienceId) => {
       setActiveStory(null);
       setActiveExperience(id);
       setMobileMenuOpen(false);
+      pushRouteUrl({ exp: id });
       window.scrollTo({ top: 0, behavior: 'auto' });
-      if (soundEnabled && musicTrack !== 'silent' && !musicPlaying) {
+      const isQuietTension = QUIET_TENSION_EXPERIENCES.has(id);
+      if (soundEnabled && musicTrack !== 'silent' && !musicPlaying && !isQuietTension) {
         soundEngine.startMusic(musicTrack);
         setMusicPlaying(true);
       }
     },
-    [soundEnabled, musicTrack, musicPlaying]
+    [soundEnabled, musicTrack, musicPlaying, pushRouteUrl]
   );
 
   const handleCloseExperience = useCallback(() => {
     soundEngine.stopSpeech();
     setActiveExperience(null);
-    if (typeof window !== 'undefined' && window.location.search.includes('exp=')) {
-      const url = new URL(window.location.href);
-      url.searchParams.delete('exp');
-      window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
+    if (typeof window !== 'undefined') {
+      if (window.history.state?.shinyaView === 'experience') {
+        window.history.back();
+      } else if (window.location.search.includes('exp=')) {
+        const url = new URL(window.location.href);
+        url.searchParams.delete('exp');
+        window.history.replaceState({ shinyaView: 'home' }, '', `${url.pathname}${url.search}${url.hash}`);
+      }
     }
     window.requestAnimationFrame(() => {
       document.getElementById('experiences')?.scrollIntoView({ behavior: 'auto' });
@@ -276,13 +377,14 @@ export default function App() {
       setActiveStory(story);
       setProgress((prev) => markStoryRead(prev, story.id));
       setMobileMenuOpen(false);
+      pushRouteUrl({ story: story.id });
       window.scrollTo({ top: 0, behavior: 'auto' });
       if (soundEnabled && musicTrack !== 'silent' && !musicPlaying) {
         soundEngine.startMusic(musicTrack);
         setMusicPlaying(true);
       }
     },
-    [soundEnabled, musicTrack, musicPlaying]
+    [soundEnabled, musicTrack, musicPlaying, pushRouteUrl]
   );
 
   const handleOpenStoryById = useCallback(
@@ -299,6 +401,15 @@ export default function App() {
 
   const handleCloseStory = useCallback(() => {
     setActiveStory(null);
+    if (typeof window !== 'undefined') {
+      if (window.history.state?.shinyaView === 'story') {
+        window.history.back();
+      } else if (window.location.search.includes('story=')) {
+        const url = new URL(window.location.href);
+        url.searchParams.delete('story');
+        window.history.replaceState({ shinyaView: 'home' }, '', `${url.pathname}${url.search}${url.hash}`);
+      }
+    }
     window.requestAnimationFrame(() => {
       document.getElementById('stories')?.scrollIntoView({ behavior: 'auto' });
     });
@@ -328,9 +439,15 @@ export default function App() {
 
   const handleUnlockSecret = useCallback(
     (code: string): boolean => {
+      const wasUnlocked = progress.secretUnlocked;
       const result = unlockSecretArchive(progress, code);
       if (result.unlocked) {
         setProgress(result.nextProgress);
+        if (!wasUnlocked) {
+          soundEngine.playEerieKnock(2);
+          setSecretUnlockNotice(true);
+          window.setTimeout(() => setSecretUnlockNotice(false), 6200);
+        }
       }
       return result.unlocked;
     },
@@ -633,8 +750,8 @@ export default function App() {
             </div>
 
             <div className="flex flex-col gap-3 lg:items-end lg:text-right">
-              <p className="max-w-xl text-base leading-[1.85] text-[#A8A298] lg:text-left">
-                途中で閉じた記録は、なぜか翌晩も開き直した状態に戻っています。見始めたものは、最後まで見てから閉じてください。
+              <p className="jp-phrase max-w-xl text-base leading-[1.85] text-[#A8A298] lg:text-left">
+                途中で閉じても、翌晩また開いた状態に戻っています。見始めたら最後まで見届けてください。
               </p>
               <p className="text-sm text-[#8E887F] tabular-nums lg:w-full lg:max-w-xl lg:text-left">
                 閲覧済み {progress.completedExperiences.length} / {HORROR_EXPERIENCES.length} 件
@@ -662,7 +779,7 @@ export default function App() {
                           loading="lazy"
                           decoding="async"
                           referrerPolicy="no-referrer"
-                          className="h-full w-full object-cover object-top transition-transform duration-500 group-hover:scale-[1.03]"
+                          className="h-full w-full object-cover object-center transition-transform duration-500 group-hover:scale-[1.03]"
                         />
                       )}
                       <div
@@ -679,11 +796,11 @@ export default function App() {
                       <h3 className="mt-2.5 text-2xl font-bold tracking-[0.02em] text-[#FAF7F2] transition-colors duration-150 group-hover:text-[#FCA5A5] sm:text-[26px]">
                         {exp.title}
                       </h3>
-                      <p className="mt-3 max-w-xl text-base leading-[1.85] text-[#BDB6AC]">
+                      <p className="jp-phrase mt-3 max-w-xl text-base leading-[1.85] text-[#BDB6AC]">
                         {exp.summary}
                       </p>
                       <span className="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-[#EAE6DF] transition-colors duration-150 group-hover:text-[#FCA5A5]">
-                        <span>{cleared ? 'もう一度開く' : 'この記録を開く'}</span>
+                        <span>{cleared ? 'もう一度' : '開く'}</span>
                         <ArrowRight
                           className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1"
                           aria-hidden="true"
@@ -730,11 +847,11 @@ export default function App() {
                       <h3 className="mt-2.5 text-2xl font-bold tracking-[0.02em] text-[#FAF7F2] transition-colors duration-150 group-hover:text-[#FCA5A5]">
                         {exp.title}
                       </h3>
-                      <p className="mt-3 text-base leading-[1.85] text-[#BDB6AC]">
+                      <p className="jp-phrase mt-3 text-base leading-[1.85] text-[#BDB6AC]">
                         {exp.summary}
                       </p>
                       <span className="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-[#EAE6DF] transition-colors duration-150 group-hover:text-[#FCA5A5]">
-                        <span>{cleared ? 'もう一度開く' : 'この記録を開く'}</span>
+                        <span>{cleared ? 'もう一度' : '開く'}</span>
                         <ArrowRight
                           className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1"
                           aria-hidden="true"
@@ -781,7 +898,7 @@ export default function App() {
                     <h3 className="font-display mt-3 text-3xl tracking-[0.04em] text-[#FAF7F2] sm:text-4xl">
                       {exp.title}
                     </h3>
-                    <p className="mt-4 text-base leading-[1.85] text-[#D6D0C6]">
+                    <p className="jp-phrase mt-4 text-base leading-[1.85] text-[#D6D0C6]">
                       {exp.summary}
                     </p>
                     <div className="mt-7">
@@ -790,7 +907,7 @@ export default function App() {
                         onClick={() => handleOpenExperience(exp.id)}
                         className="inline-flex items-center gap-2.5 whitespace-nowrap bg-[#9F1219] px-6 py-3 text-sm font-semibold tracking-[0.05em] text-[#FAF7F2] transition-colors duration-150 hover:bg-[#B91C1C] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#DC2626]"
                       >
-                        <span>{cleared ? 'もう一度降り立つ' : 'ホームへ降り立つ'}</span>
+                        <span>{cleared ? 'もう一度' : 'ホームへ降りる'}</span>
                         <ArrowRight className="h-4 w-4" aria-hidden="true" />
                       </button>
                     </div>
@@ -832,11 +949,11 @@ export default function App() {
                       <h3 className="mt-2 text-xl font-bold text-[#FAF7F2] transition-colors duration-150 group-hover:text-[#FCA5A5]">
                         {exp.title}
                       </h3>
-                      <p className="mt-2.5 flex-1 text-sm leading-[1.85] text-[#BDB6AC]">
+                      <p className="jp-phrase mt-2.5 flex-1 text-sm leading-[1.85] text-[#BDB6AC]">
                         {exp.summary}
                       </p>
                       <span className="mt-4 inline-flex items-center gap-1.5 text-sm font-medium text-[#D6D0C6] transition-colors duration-150 group-hover:text-[#FCA5A5]">
-                        <span>{cleared ? 'もう一度開く' : '記録を開く'}</span>
+                        <span>{cleared ? 'もう一度' : '開く'}</span>
                         <ArrowRight
                           className="h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-x-1"
                           aria-hidden="true"
@@ -876,13 +993,13 @@ export default function App() {
                       <h3 className="mt-2 text-xl font-bold text-[#FAF7F2] transition-colors duration-150 group-hover:text-[#FCA5A5] sm:text-2xl">
                         {exp.title}
                       </h3>
-                      <p className="mt-2.5 max-w-lg text-sm leading-[1.85] text-[#BDB6AC]">
+                      <p className="jp-phrase mt-2.5 max-w-lg text-sm leading-[1.85] text-[#BDB6AC]">
                         {exp.summary}
                       </p>
                     </div>
 
                     <span className="inline-flex shrink-0 items-center gap-2 whitespace-nowrap text-sm font-medium text-[#D6D0C6] transition-colors duration-150 group-hover:text-[#FCA5A5] md:pr-2">
-                      <span>{cleared ? 'もう一度開く' : '記録を開く'}</span>
+                      <span>{cleared ? 'もう一度' : '開く'}</span>
                       <ArrowRight
                         className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1"
                         aria-hidden="true"
@@ -919,11 +1036,11 @@ export default function App() {
               >
                 閲覧上の注意
               </h2>
-              <p className="mt-5 max-w-2xl text-base leading-[1.9] text-[#A8A298]">
-                当閲覧室に収められた記録および怖い話はすべて創作です。端末情報の取得やブラウザ操作の妨害は一切行いません。気分が優れない場合は、画面左上の「一覧へ戻る」からいつでも閉じることができます。
+              <p className="jp-phrase mt-5 max-w-xl text-base leading-[1.9] text-[#A8A298]">
+                収録されている記録と怖い話はすべて創作です。端末情報の取得やブラウザの妨害は行いません。
               </p>
-              <p className="mt-4 max-w-2xl text-base leading-[1.9] text-[#A8A298]">
-                音声のオン・オフや音量、演出の強さ（控えめ・通常・強め）は、画面上部の「音量・設定」メニューからいつでも調整できます。
+              <p className="jp-phrase mt-3 max-w-xl text-base leading-[1.9] text-[#A8A298]">
+                音量や演出の強さは、右上の「音量・設定」からいつでも変更できます。
               </p>
             </div>
 
@@ -931,8 +1048,8 @@ export default function App() {
               <h3 className="text-xl font-bold text-[#FAF7F2]">
                 現在の閲覧状況
               </h3>
-              <p className="mt-3 text-base leading-[1.85] text-[#C7C1B7] tabular-nums">
-                閲覧済みの記録は {progress.completedExperiences.length} / {HORROR_EXPERIENCES.length} 件、読了した怖い話は {progress.readStories.length} / {visibleStoryCount} 編です。しおりや封鎖解除の記録はこのブラウザに記憶されます。
+              <p className="jp-phrase mt-3 text-base leading-[1.85] text-[#C7C1B7] tabular-nums">
+                怪異記録 {progress.completedExperiences.length} / {HORROR_EXPERIENCES.length} 件、怖い話 {progress.readStories.length} / {visibleStoryCount} 編を閲覧済みです。
               </p>
               <div className="mt-6">
                 <button
@@ -940,7 +1057,7 @@ export default function App() {
                   onClick={() => setRecordOpen(true)}
                   className="inline-flex items-center gap-2 whitespace-nowrap border border-white/25 bg-transparent px-5 py-2.5 text-sm font-medium text-[#FAF7F2] transition-colors duration-150 hover:border-[#EAE6DF] hover:bg-white/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#DC2626]"
                 >
-                  <span>閲覧記録を開く</span>
+                  <span>閲覧記録を見る</span>
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
                 </button>
               </div>
@@ -948,6 +1065,19 @@ export default function App() {
           </div>
         </section>
       </main>
+
+      {secretUnlockNotice && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-5 right-5 z-50 max-w-sm border border-[#B91C1C]/60 bg-[#120709]/95 px-5 py-4 text-sm text-[#FECACA] shadow-2xl backdrop-blur-md"
+        >
+          <p className="font-display text-base text-[#FAF7F2]">四〇四号室の封鎖が解かれました</p>
+          <p className="mt-1 text-xs leading-relaxed text-[#FCA5A5]">
+            非公開だった管理日誌が怖い話一覧に追加されました。画面の気配が変わっています。
+          </p>
+        </div>
+      )}
 
       <footer className="border-t border-white/10 bg-[#08080A]">
         <div className="mx-auto flex max-w-[1200px] flex-col gap-4 px-6 py-12 text-sm text-[#9E988E] sm:flex-row sm:items-center sm:justify-between lg:px-10">
@@ -961,7 +1091,12 @@ export default function App() {
             >
               {progress.secretUnlocked
                 ? '閲覧カウンタ：000404 · 封鎖解除済'
-                : `閲覧カウンタ：004183 · 既読 ${progress.readStories.length}`}
+                : `閲覧カウンタ：${formatVisitorCounter(
+                    4182,
+                    visitCount,
+                    progress.completedExperiences.length,
+                    progress.readStories.length
+                  )} · 既読 ${progress.readStories.length}`}
             </p>
           </div>
           <p>収録内容はすべて創作です。深夜の閲覧は音量にご注意ください。</p>

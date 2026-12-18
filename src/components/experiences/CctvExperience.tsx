@@ -6,7 +6,7 @@ import type {
   ExperienceContinuationProps,
   ScareIntensity,
 } from '../../types/horror';
-import { CCTV_ROUNDS, evaluateCctvReport, formatHorrorClock } from '../../utils/archiveLogic';
+import { CCTV_ROUNDS, evaluateCctvReport, formatMidnightClock } from '../../utils/archiveLogic';
 import { soundEngine } from '../../utils/soundEngine';
 import { ScareOverlay } from '../ScareOverlay';
 import { VhsCanvasOverlay } from '../VhsCanvasOverlay';
@@ -30,23 +30,43 @@ const FEEDS: readonly CctvFeed[] = [
     label: 'CAM-02',
     location: '非常階段 踊り場',
     normalNote: '蛍光灯は安定。足音センサー反応なし。',
-    anomalyNote: '踊り場の隅に、裸足の濡れた足跡が一段ずつ上に向かって増えている。',
+    anomalyNote:
+      '踊り場から階段の上へ濡れた裸足の足跡が続き、暗がりに誰かがしゃがんでこちらを見上げている。',
   },
   {
     id: 'CAM-03',
     label: 'CAM-03',
     location: '4階 連絡廊下',
     normalNote: '非常灯のみ点灯。突き当たりに人影なし。',
-    anomalyNote: '非常灯が赤く濁り、廊下の突き当たりに背の高い女が首を傾げて立っている。',
+    anomalyNote: '4階廊下の奥に、首を大きく傾げた女が棒立ちでこちらを見ている。',
   },
   {
     id: 'CAM-04',
     label: 'CAM-04',
     location: '404号室 玄関前',
     normalNote: '鉄扉は施錠状態。ドア周辺に異常なし。',
-    anomalyNote: '四〇四号室の鉄扉が数センチ開き、レンズの真下に濡れた黒髪が垂れ下がっている。',
+    anomalyNote: '四〇四号室の鉄扉がわずかに開き、隙間から白い指と目がこちらを覗いている。',
   },
 ];
+
+const CCTV_FEED_IMAGES: Record<CctvFeed['id'], { normal: string; anomaly: string }> = {
+  'CAM-01': {
+    normal: HORROR_ASSETS.cctvCam1Normal,
+    anomaly: HORROR_ASSETS.cctvHall,
+  },
+  'CAM-02': {
+    normal: HORROR_ASSETS.cctvCam2Normal,
+    anomaly: HORROR_ASSETS.cctvCam2Anomaly,
+  },
+  'CAM-03': {
+    normal: HORROR_ASSETS.cctvCam3Normal,
+    anomaly: HORROR_ASSETS.cctvCam3Anomaly,
+  },
+  'CAM-04': {
+    normal: HORROR_ASSETS.cctvCam4Normal,
+    anomaly: HORROR_ASSETS.cctvCam4Anomaly,
+  },
+};
 
 export function CctvExperience({
   intensity,
@@ -65,17 +85,20 @@ export function CctvExperience({
   const [staticFlash, setStaticFlash] = useState(false);
   const [finishing, setFinishing] = useState(false);
   const [scareVisible, setScareVisible] = useState(false);
-  const [clockText, setClockText] = useState(() => {
-    const now = new Date();
-    return `${formatHorrorClock(now)}:${String(now.getSeconds()).padStart(2, '0')}`;
-  });
+  const [clockText, setClockText] = useState(() => formatMidnightClock(new Date(), true));
   const timerRef = useRef<number | null>(null);
   const flashTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
+    Object.values(CCTV_FEED_IMAGES).forEach(({ normal, anomaly }) => {
+      const imgN = new Image();
+      imgN.src = normal;
+      const imgA = new Image();
+      imgA.src = anomaly;
+    });
+
     const clockInterval = window.setInterval(() => {
-      const now = new Date();
-      setClockText(`${formatHorrorClock(now)}:${String(now.getSeconds()).padStart(2, '0')}`);
+      setClockText(formatMidnightClock(new Date(), true));
     }, 1000);
     return () => {
       window.clearInterval(clockInterval);
@@ -120,9 +143,10 @@ export function CctvExperience({
         onComplete();
       }, 850);
     } else {
+      const confirmedClue = currentRound?.clueText ?? '';
       setRoundIndex(result.nextRoundIndex);
       setFeedback(
-        `記録しました（${result.nextRoundIndex} / ${CCTV_ROUNDS.length}）。……別のカメラでまた何かが動きました。`
+        `記録しました（${result.nextRoundIndex} / ${CCTV_ROUNDS.length}）：${confirmedClue} ……別のカメラでまた何かが動きました。`
       );
     }
   };
@@ -140,56 +164,35 @@ export function CctvExperience({
     );
   };
 
-  const getVisualFilter = () => {
-    if (activeCam === 'CAM-01') return 'grayscale contrast-125 brightness-90';
-    if (activeCam === 'CAM-02') return 'grayscale contrast-140 brightness-75';
-    if (activeCam === 'CAM-03') {
-      return isAnomalousView
-        ? 'sepia hue-rotate-[-45deg] saturate-180 contrast-145 brightness-75'
-        : 'grayscale contrast-125 brightness-75';
-    }
-    return isAnomalousView ? 'grayscale contrast-150 brightness-90' : 'grayscale contrast-135 brightness-70';
-  };
-
-  const getFeedImage = () => {
-    if (activeCam === 'CAM-01') {
-      return isAnomalousView ? HORROR_ASSETS.cctvHall : HORROR_ASSETS.heroCorridor;
-    }
-    if (activeCam === 'CAM-02') {
-      return HORROR_ASSETS.redRoom;
-    }
-    if (activeCam === 'CAM-03') {
-      return HORROR_ASSETS.heroCorridor;
-    }
-    return isAnomalousView ? HORROR_ASSETS.paleEyesCrack : HORROR_ASSETS.redDoorway;
-  };
-
-  const getFeedFraming = () => {
-    if (activeCam === 'CAM-01') {
-      return isAnomalousView ? 'object-center scale-100' : 'object-left scale-105';
-    }
-    if (activeCam === 'CAM-02') {
-      return 'object-left-bottom scale-110';
-    }
-    if (activeCam === 'CAM-03') {
-      return 'object-center scale-100';
-    }
-    return isAnomalousView ? 'object-center scale-105' : 'object-center scale-115';
-  };
+  const activeImages = CCTV_FEED_IMAGES[activeCam];
+  const feedSrc = isAnomalousView ? activeImages.anomaly : activeImages.normal;
+  const reportedCount = finishing ? CCTV_ROUNDS.length : roundIndex;
+  const remainingCount = CCTV_ROUNDS.length - reportedCount;
 
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-5">
-      <div className="flex flex-wrap items-baseline justify-between gap-4 border-b border-white/10 pb-4">
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-white/10 pb-4">
         <div>
           <h2 className="font-display text-2xl tracking-[0.04em] text-[#FAF7F2] sm:text-3xl">
             四〇四号室の監視映像
           </h2>
-          <p className="mt-1 text-sm text-[#A39D93]">
-            夜間監視記録 · 報告済み異変{' '}
-            <span className="tabular-nums text-[#EAE6DF]">
-              {roundIndex} / {CCTV_ROUNDS.length}
-            </span>
-          </p>
+          <div className="mt-1.5 flex items-center gap-3">
+            <div className="flex items-center gap-1.5" aria-hidden="true">
+              {CCTV_ROUNDS.map((round, idx) => (
+                <span
+                  key={round.anomalousCam}
+                  className={`h-2.5 w-2.5 rounded-full border transition-colors duration-200 ${
+                    idx < reportedCount
+                      ? 'border-[#DC2626] bg-[#DC2626]'
+                      : 'border-white/35 bg-transparent'
+                  }`}
+                />
+              ))}
+            </div>
+            <p className="text-xs font-medium text-[#EAE6DF] tabular-nums sm:text-sm">
+              {remainingCount > 0 ? `残り ${remainingCount} 件` : `${CCTV_ROUNDS.length} / ${CCTV_ROUNDS.length} 報告済み`}
+            </p>
+          </div>
         </div>
         <p className="ui-osd tabular-nums text-xs text-[#A39D93]">
           REC {clockText}
@@ -200,10 +203,14 @@ export function CctvExperience({
       <div className="relative overflow-hidden border border-white/15 bg-[#060807]">
         <div className="relative aspect-[16/9] w-full overflow-hidden">
           <img
-            src={getFeedImage()}
+            src={feedSrc}
             alt={`${currentFeed.location}の監視カメラ映像`}
             referrerPolicy="no-referrer"
-            className={`h-full w-full object-cover transition-[transform,filter] duration-500 ${getVisualFilter()} ${getFeedFraming()}`}
+            className={`h-full w-full object-cover object-center transition-[filter] duration-300 ${
+              isAnomalousView
+                ? 'contrast-[1.08] brightness-[0.95]'
+                : 'contrast-[1.04] brightness-[0.94]'
+            }`}
           />
 
           {/* Subtle corner viewfinder framing brackets */}
@@ -211,26 +218,6 @@ export function CctvExperience({
           <span aria-hidden="true" className="pointer-events-none absolute top-3 right-3 z-20 h-4 w-4 border-t border-r border-white/35" />
           <span aria-hidden="true" className="pointer-events-none absolute bottom-3 left-3 z-20 h-4 w-4 border-b border-l border-white/35" />
           <span aria-hidden="true" className="pointer-events-none absolute bottom-3 right-3 z-20 h-4 w-4 border-b border-r border-white/35" />
-
-          {/* Visual anomaly overlays for CAM-02 and CAM-03 */}
-          {isAnomalousView && activeCam === 'CAM-02' && (
-            <img
-              src={HORROR_ASSETS.womanShadow}
-              alt=""
-              aria-hidden="true"
-              referrerPolicy="no-referrer"
-              className="pointer-events-none absolute right-[18%] bottom-[8%] h-48 w-28 object-cover object-top opacity-65 mix-blend-lighten contrast-150"
-            />
-          )}
-          {isAnomalousView && activeCam === 'CAM-03' && (
-            <img
-              src={HORROR_ASSETS.womanShadow}
-              alt=""
-              aria-hidden="true"
-              referrerPolicy="no-referrer"
-              className="pointer-events-none absolute right-[38%] bottom-[22%] h-40 w-24 object-cover opacity-65 mix-blend-lighten blur-[0.4px]"
-            />
-          )}
 
           {/* Static flash on camera switch */}
           {staticFlash && (
@@ -263,17 +250,21 @@ export function CctvExperience({
             </span>
           </div>
 
-          <div className="absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black/90 via-black/50 to-transparent px-5 pt-10 pb-4">
-            <p className="text-sm text-[#D6D0C6]">
-              {isAnomalousView ? currentFeed.anomalyNote : currentFeed.normalNote}
-            </p>
+          {/* Neutral non-spoiler bottom camera sensor bar — player must spot the visual anomaly themselves */}
+          <div className="ui-osd pointer-events-none absolute inset-x-0 bottom-0 z-20 flex items-center justify-between bg-gradient-to-t from-black/80 via-black/30 to-transparent px-4 pt-8 pb-3 text-[11px] tracking-wider text-[#D1D5DB]/85 tabular-nums sm:px-5 sm:pb-3.5">
+            <span>赤外線暗視 · 動体監視中</span>
+            <span>CH-0{FEEDS.findIndex((f) => f.id === activeCam) + 1}</span>
           </div>
         </div>
       </div>
 
       {/* Camera switcher & report action */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="ui-osd flex flex-wrap gap-2" role="tablist" aria-label="監視カメラ切替">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div
+          className="ui-osd grid grid-cols-2 gap-2 sm:flex sm:flex-wrap"
+          role="tablist"
+          aria-label="監視カメラ切替"
+        >
           {FEEDS.map((feed) => {
             const selected = feed.id === activeCam;
             return (
@@ -283,7 +274,7 @@ export function CctvExperience({
                 role="tab"
                 aria-selected={selected}
                 onClick={() => switchCamera(feed.id)}
-                className={`flex items-center gap-2 whitespace-nowrap border px-4 py-2 text-xs font-semibold transition-colors duration-150 ${
+                className={`flex items-center justify-center gap-2 whitespace-nowrap border px-3.5 py-2 text-xs font-semibold transition-colors duration-150 sm:px-4 ${
                   selected
                     ? 'border-[#EAE6DF] bg-[#EAE6DF] text-[#0B0B0D]'
                     : 'border-white/15 bg-[#141418] text-[#C7C1B7] hover:border-white/40 hover:text-white'
@@ -302,11 +293,11 @@ export function CctvExperience({
           className="flex items-center justify-center gap-2 whitespace-nowrap bg-[#9F1219] px-5 py-2.5 text-sm font-semibold text-[#FAF7F2] transition-colors duration-150 hover:bg-[#B91C1C]"
         >
           <AlertTriangle className="h-4 w-4" aria-hidden="true" />
-          <span>このカメラの異変を報告</span>
+          <span>異変を報告</span>
         </button>
       </div>
 
-      <p className="border-t border-white/10 pt-3 text-sm text-[#C7C1B7]">{feedback}</p>
+      <p className="jp-phrase border-t border-white/10 pt-3 text-sm text-[#C7C1B7]">{feedback}</p>
 
       <ScareOverlay
         visible={scareVisible}

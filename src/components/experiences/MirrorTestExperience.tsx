@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { HORROR_ASSETS } from '../../data/assets';
 import type { ExperienceContinuationProps, ScareIntensity } from '../../types/horror';
-import { formatHorrorClock } from '../../utils/archiveLogic';
+import {
+  buildMirrorClimaxSubline,
+  formatMidnightClock,
+  getMirrorAnswerReaction,
+} from '../../utils/archiveLogic';
 import { soundEngine } from '../../utils/soundEngine';
 import { ScareOverlay } from '../ScareOverlay';
 import { VhsCanvasOverlay } from '../VhsCanvasOverlay';
@@ -15,7 +19,6 @@ interface MirrorTestExperienceProps extends ExperienceContinuationProps {
 interface QuizQuestion {
   prompt: string;
   options: string[];
-  eerieNote: string;
 }
 
 export function MirrorTestExperience({
@@ -27,10 +30,10 @@ export function MirrorTestExperience({
   relatedStoryTitle,
   onOpenRelatedStory,
 }: MirrorTestExperienceProps) {
-  const [clock] = useState(() => formatHorrorClock());
+  const [clock] = useState(() => formatMidnightClock());
   const [step, setStep] = useState(0);
   const [answers, setAnswers] = useState<string[]>([]);
-  const [hoveredTrap, setHoveredTrap] = useState(false);
+  const [trapMorphed, setTrapMorphed] = useState(false);
   const [subliminalFlash, setSubliminalFlash] = useState(false);
   const [gazeOffset, setGazeOffset] = useState({ x: 0, y: 0 });
   const [mirrorPhase, setMirrorPhase] = useState(false);
@@ -39,29 +42,24 @@ export function MirrorTestExperience({
 
   const questions: QuizQuestion[] = [
     {
-      prompt: '夜道を一人で歩いているとき、後ろから同じ間隔で足音が聞こえたらどうしますか？',
-      options: ['気にせずそのまま歩く', '一度だけ振り返る', '少し早足になって角を曲がる'],
-      eerieNote: '……答えを覚えました。鏡の曇りが少しだけ晴れています。',
-    },
-    {
-      prompt: '誰もいないはずの部屋で、自分の名前を小さく呼ばれた気がしました。どこを見ますか？',
-      options: ['廊下へ続くドアの隙間', 'カーテンの裏側', '自分のすぐ後ろ'],
-      eerieNote: 'なるほど、そこから確かめるんですね。奥の影が少し動きました。',
-    },
-    {
       prompt: `今の時刻は ${clock} です。この画面を見ている部屋の明かりは、ついていますか？`,
-      options: ['明るくついている', '薄暗い、または消している', '答えたくない'],
-      eerieNote: '……画面に映る暗さと合っています。さっきより少し近づきました。',
+      options: ['明るくついている', '薄暗い、または消している', '外や明るい場所にいる'],
+    },
+    {
+      prompt: '夜道を一人で歩いているとき、後ろから同じ間隔で足音が聞こえたらどうしますか？',
+      options: ['一度だけ振り返る', '気にせずそのまま歩く', '立ち止まって確認する'],
+    },
+    {
+      prompt: '深夜に洗面所の鏡を見たとき、最後にしたことは覚えていますか？',
+      options: ['三秒以上見つめていた', 'すぐ目をそらした', 'そもそも鏡を見ない'],
     },
     {
       prompt: 'さっきから、すぐ後ろに誰かが立っている気がしませんか？',
-      options: ['感じていない', '少し寒気がする', '振り返るのが怖い'],
-      eerieNote: 'もう手を伸ばせば届く距離です。鏡の中の影が、ゆっくりこちらを向きました。',
+      options: ['感じていない', '少し気になっている', '振り返るのが怖い'],
     },
     {
       prompt: '最後の質問です。画面が暗くなったら、映った自分の後ろをそのまま見続けられますか？',
       options: ['鏡を覗き込む', '目をそらさず見る'],
-      eerieNote: '……では、映します。',
     },
   ];
 
@@ -84,14 +82,23 @@ export function MirrorTestExperience({
     setGazeOffset({ x: nx, y: ny });
   };
 
-  const handleSelect = (choice: string) => {
+  const handleOptionClick = (rawOption: string, isDeceptiveOption: boolean) => {
     if (mirrorPhase || scareVisible) return;
-    soundEngine.playCameraClick();
-    const nextAnswers = [...answers, choice];
-    setAnswers(nextAnswers);
-    setHoveredTrap(false);
 
-    // Subliminal 150ms flash on Question 3 transition
+    // On touch/mobile devices (or keyboard), first click on '感じていない' morphs the button instead of bypassing the trap
+    if (isDeceptiveOption && !trapMorphed) {
+      setTrapMorphed(true);
+      soundEngine.playEerieKnock(2);
+      return;
+    }
+
+    const chosenLabel = isDeceptiveOption && trapMorphed ? '本当は気づいている' : rawOption;
+    soundEngine.playCameraClick();
+    const nextAnswers = [...answers, chosenLabel];
+    setAnswers(nextAnswers);
+    setTrapMorphed(false);
+
+    // Subliminal 160ms flash on Question 3 transition
     if (step === 1 && intensity !== 'mild') {
       setSubliminalFlash(true);
       soundEngine.playAnalogGlitchTear();
@@ -122,7 +129,7 @@ export function MirrorTestExperience({
     soundEngine.stopSpeech();
     setStep(0);
     setAnswers([]);
-    setHoveredTrap(false);
+    setTrapMorphed(false);
     setSubliminalFlash(false);
     setMirrorPhase(false);
     setScareVisible(false);
@@ -130,6 +137,10 @@ export function MirrorTestExperience({
 
   const currentQuestion = questions[step];
   const mirrorScale = 1 + step * 0.045;
+  const previousReaction =
+    step > 0 && answers[step - 1]
+      ? getMirrorAnswerReaction(step - 1, answers[step - 1])
+      : null;
 
   return (
     <div
@@ -153,17 +164,17 @@ export function MirrorTestExperience({
       </div>
 
       {!mirrorPhase ? (
-        <div className="grid items-stretch gap-6 lg:grid-cols-[1.15fr_0.85fr]">
+        <div className="grid items-center gap-6 lg:grid-cols-[1.1fr_0.9fr]">
           {/* Question panel */}
           <div
-            className={`flex flex-col justify-between border p-6 transition-colors duration-500 sm:p-9 ${
+            className={`flex flex-col justify-between border p-6 transition-colors duration-500 sm:p-8 ${
               step >= 3
                 ? 'border-[#991B1B]/55 bg-[#15080A]'
                 : 'border-white/12 bg-[#131317]'
             }`}
           >
             <div>
-              <p className="text-lg font-medium leading-[1.85] text-[#FAF7F2] sm:text-xl">
+              <p className="jp-phrase text-lg font-medium leading-[1.85] text-[#FAF7F2] sm:text-xl">
                 {currentQuestion.prompt}
               </p>
 
@@ -171,22 +182,22 @@ export function MirrorTestExperience({
                 {currentQuestion.options.map((option) => {
                   const isDeceptiveOption = step === 3 && option === '感じていない';
                   const displayedLabel =
-                    isDeceptiveOption && hoveredTrap ? '本当は気づいている' : option;
+                    isDeceptiveOption && trapMorphed ? '本当は気づいている' : option;
 
                   return (
                     <button
                       key={option}
                       type="button"
                       onMouseEnter={() => {
-                        if (isDeceptiveOption && !hoveredTrap) {
-                          setHoveredTrap(true);
+                        if (isDeceptiveOption && !trapMorphed) {
+                          setTrapMorphed(true);
                           soundEngine.playEerieKnock(2);
                         }
                       }}
-                      onClick={() => handleSelect(displayedLabel)}
+                      onClick={() => handleOptionClick(option, isDeceptiveOption)}
                       className={`w-full border px-5 py-4 text-left text-sm font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#DC2626] ${
-                        isDeceptiveOption && hoveredTrap
-                          ? 'border-[#DC2626] bg-[#2A090C] font-serif text-[#FCA5A5]'
+                        isDeceptiveOption && trapMorphed
+                          ? 'animate-glitch-shift border-[#DC2626] bg-[#2A090C] font-serif text-[#FCA5A5]'
                           : 'border-white/15 bg-[#0B0B0D]/85 text-[#EAE6DF] hover:border-[#DC2626] hover:bg-[#1B0B0D]'
                       }`}
                     >
@@ -197,15 +208,18 @@ export function MirrorTestExperience({
               </div>
             </div>
 
-            {answers.length > 0 && (
-              <p className="mt-6 border-t border-white/10 pt-4 text-xs text-[#A39D93]">
-                {questions[step - 1]?.eerieNote}
+            {previousReaction && (
+              <p
+                data-testid="mirror-reaction-note"
+                className="jp-phrase mt-6 border-t border-white/10 pt-4 text-xs leading-relaxed text-[#C7C1B7]"
+              >
+                {previousReaction}
               </p>
             )}
           </div>
 
-          {/* Living antique mirror pane — veiled in mist at step 0, gradually clearing as answers proceed */}
-          <div className="relative min-h-[300px] overflow-hidden border border-white/15 bg-[#060608]">
+          {/* Living antique mirror pane — locked to 4:3 matching source photo */}
+          <div className="relative aspect-[4/3] w-full overflow-hidden border border-white/15 bg-[#060608]">
             <img
               src={subliminalFlash ? HORROR_ASSETS.cursedFaceFlash : HORROR_ASSETS.antiqueMirror}
               alt="深夜の薄暗い廊下に置かれた古びた姿見"
@@ -265,10 +279,10 @@ export function MirrorTestExperience({
             aria-hidden="true"
             className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#050507] via-[#050507]/35 to-[#050507]/80"
           />
-          <p className="horror-ink-shadow font-display relative z-20 text-2xl tracking-[0.12em] text-[#FAF7F2] sm:text-3xl">
+          <p className="horror-ink-shadow jp-phrase font-display relative z-20 text-2xl tracking-[0.1em] text-[#FAF7F2] sm:text-3xl">
             画面が暗くなる瞬間、自分の肩の後ろを見てください。
           </p>
-          <p className="relative z-20 mt-3 text-sm text-[#D6D0C6]">
+          <p className="jp-phrase relative z-20 mt-3 text-sm text-[#D6D0C6]">
             診断結果：あなたには、もう「見えている」はずです。
           </p>
         </div>
@@ -279,7 +293,7 @@ export function MirrorTestExperience({
         intensity={intensity}
         variant="mirror-crack"
         headline="目が合いましたね"
-        subline="もう目を逸らしても遅いようです。暗い画面や夜の窓に、あなたの後ろ姿と一緒に何かが映るようになります。"
+        subline={buildMirrorClimaxSubline(answers)}
         nextExperienceLabel={nextExperienceLabel}
         onNextExperience={onNextExperience}
         relatedStoryTitle={relatedStoryTitle}

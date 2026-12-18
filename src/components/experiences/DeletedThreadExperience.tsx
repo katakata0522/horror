@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Image as ImageIcon } from 'lucide-react';
 import { HORROR_ASSETS } from '../../data/assets';
 import type { ExperienceContinuationProps, ScareIntensity } from '../../types/horror';
-import { formatHorrorClock } from '../../utils/archiveLogic';
+import { formatMidnightClock } from '../../utils/archiveLogic';
 import { soundEngine } from '../../utils/soundEngine';
 import { ScareOverlay } from '../ScareOverlay';
 import { VhsCanvasOverlay } from '../VhsCanvasOverlay';
@@ -34,7 +34,7 @@ export function DeletedThreadExperience({
   relatedStoryTitle,
   onOpenRelatedStory,
 }: DeletedThreadExperienceProps) {
-  const [clock] = useState(() => formatHorrorClock());
+  const [clock] = useState(() => formatMidnightClock());
   const [revealedCount, setRevealedCount] = useState(4);
   const [viewerCount, setViewerCount] = useState(1);
   const [draftReply, setDraftReply] = useState('');
@@ -123,12 +123,14 @@ export function DeletedThreadExperience({
     soundEngine.playEerieKnock(3);
   };
 
+  const replyUnlocked = revealedCount >= basePosts.length;
+
   /**
    * Classic cursed BBS gimmick: trying to type/submit into the 2ch reply box
-   * gets hijacked by ghost auto-typing keystroke by keystroke.
+   * gets hijacked by ghost auto-typing keystroke by keystroke (only after loading continuation posts).
    */
   const startGhostReplyHijack = () => {
-    if (hijacking || hijackedPostAdded) return;
+    if (!replyUnlocked || hijacking || hijackedPostAdded) return;
     setHijacking(true);
     setDraftReply('');
     setViewerCount(2);
@@ -249,18 +251,22 @@ export function DeletedThreadExperience({
                   <button
                     type="button"
                     onClick={handleOpenAttachment}
-                    className="ui-win98 inline-flex items-center gap-2 border border-[#DC2626]/65 bg-[#450A0A]/80 px-4 py-2.5 text-xs font-semibold text-[#FAF7F2] transition-colors duration-150 hover:bg-[#7F1D1D]"
+                    className={`ui-win98 inline-flex items-center gap-2 border px-4 py-2.5 text-xs font-semibold text-[#FAF7F2] transition-colors duration-150 ${
+                      hijackedPostAdded
+                        ? 'border-[#EF4444] bg-[#7F1D1D] shadow-[0_0_20px_rgba(220,38,38,0.45)] hover:bg-[#991B1B]'
+                        : 'border-[#DC2626]/65 bg-[#450A0A]/80 hover:bg-[#7F1D1D]'
+                    }`}
                   >
-                    <ImageIcon className="h-4 w-4" aria-hidden="true" />
-                    <span>保存画像 archive_2004_0819.jpg を展開する（56kbps）</span>
+                    <ImageIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>添付画像を開く（archive_2004_0819.jpg）</span>
                   </button>
                 ) : (
                   <div className="relative mt-2 max-w-sm overflow-hidden border border-[#DC2626]/70 bg-black">
                     <img
-                      src={HORROR_ASSETS.cursedFaceFlash}
-                      alt="56kbps回線風に上からゆっくり展開される破損添付画像"
+                      src={HORROR_ASSETS.bbsPhoto2004}
+                      alt="2004年のデジカメで撮影された暗いパソコンデスクと椅子の背後に立つ蒼白い女"
                       referrerPolicy="no-referrer"
-                      className="animate-dialup-reveal h-56 w-full object-cover object-center contrast-150"
+                      className="animate-dialup-reveal aspect-[4/3] w-full object-cover object-center contrast-110"
                     />
                     <p className="ui-win98 border-t border-[#DC2626]/40 bg-[#1B0709] px-3 py-1.5 text-xs text-[#FCA5A5] tabular-nums">
                       画像展開中…… 同期完了（接続元：2）
@@ -280,41 +286,45 @@ export function DeletedThreadExperience({
             onClick={handleLoadMore}
             className="ui-win98 border border-white/20 bg-[#141418] px-6 py-3 text-sm font-medium text-[#EAE6DF] transition-colors duration-150 hover:border-[#DC2626] hover:bg-[#1B0A0C]"
           >
-            削除された続きのレス（2件）を復元して読む
+            削除された続きのレスを読む（2件）
           </button>
         </div>
       )}
 
-      {/* Classic 2ch reply box with ghost auto-typing hijack */}
+      {/* Classic 2ch reply box with ghost auto-typing hijack (unlocked after loading continuation) */}
       <div className="ui-win98 border border-white/12 bg-[#141418] p-5 sm:p-6">
         <p className="text-xs font-semibold text-[#C7C1B7]">
-          スレッドへ書き込む（過去ログ倉庫・書き込み停止中）
+          {replyUnlocked
+            ? 'スレッドへ書き込む（過去ログ倉庫・書き込み停止中）'
+            : 'スレッドへ書き込む（続きのレス読み込み待ち）'}
         </p>
         <div className="mt-3 flex flex-col gap-3 sm:flex-row">
           <input
             type="text"
             value={draftReply}
-            readOnly={hijacking || hijackedPostAdded}
-            disabled={hijackedPostAdded}
+            readOnly={!replyUnlocked || hijacking || hijackedPostAdded}
+            disabled={!replyUnlocked || hijackedPostAdded}
             onFocus={startGhostReplyHijack}
             onChange={() => {
-              if (!hijacking && !hijackedPostAdded) {
+              if (replyUnlocked && !hijacking && !hijackedPostAdded) {
                 startGhostReplyHijack();
               }
             }}
             aria-label="掲示板への返信入力欄"
             placeholder={
-              hijackedPostAdded
-                ? '書き込みが自動で送信されました……'
-                : 'ここに返信を入力してみる……'
+              !replyUnlocked
+                ? '先に上の「削除された続きのレスを読む」を開いてください'
+                : hijackedPostAdded
+                  ? '書き込みが自動で送信されました……上の添付画像を確認してください'
+                  : 'ここに返信を入力してみる……'
             }
-            className="flex-1 border border-white/15 bg-[#0B0B0D] px-3.5 py-2.5 text-sm text-[#FAF7F2] placeholder:text-[#7E7970] focus:border-[#DC2626] focus:outline-none disabled:cursor-not-allowed disabled:opacity-65"
+            className="flex-1 border border-white/15 bg-[#0B0B0D] px-3.5 py-2.5 text-sm text-[#FAF7F2] placeholder:text-[#7E7970] focus:border-[#DC2626] focus:outline-none disabled:cursor-not-allowed disabled:opacity-55"
           />
           <button
             type="button"
-            disabled={hijacking || hijackedPostAdded}
+            disabled={!replyUnlocked || hijacking || hijackedPostAdded}
             onClick={startGhostReplyHijack}
-            className="whitespace-nowrap border border-white/20 bg-[#1C1C22] px-5 py-2.5 text-xs font-semibold text-[#EAE6DF] transition-colors duration-150 hover:border-[#DC2626] hover:bg-[#7F1D1D] hover:text-white disabled:opacity-50"
+            className="whitespace-nowrap border border-white/20 bg-[#1C1C22] px-5 py-2.5 text-xs font-semibold text-[#EAE6DF] transition-colors duration-150 hover:border-[#DC2626] hover:bg-[#7F1D1D] hover:text-white disabled:cursor-not-allowed disabled:opacity-45"
           >
             {hijacking ? '入力中……' : hijackedPostAdded ? '送信済み' : '書き込む'}
           </button>

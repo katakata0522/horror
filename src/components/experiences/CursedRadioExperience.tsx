@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { HelpCircle, Radio } from 'lucide-react';
 import { HORROR_ASSETS } from '../../data/assets';
 import type { ExperienceContinuationProps, ScareIntensity } from '../../types/horror';
-import { formatHorrorClock } from '../../utils/archiveLogic';
+import { formatMidnightClock } from '../../utils/archiveLogic';
 import { soundEngine } from '../../utils/soundEngine';
 import { ScareOverlay } from '../ScareOverlay';
 
@@ -70,7 +70,7 @@ export function CursedRadioExperience({
   const [earlyWarning, setEarlyWarning] = useState<string | null>(null);
   const [lockedFinal, setLockedFinal] = useState(false);
   const [scareVisible, setScareVisible] = useState(false);
-  const [clock] = useState(() => formatHorrorClock());
+  const [clock] = useState(() => formatMidnightClock());
   const timerRef = useRef<number | null>(null);
   const lastStaticAtRef = useRef<number>(0);
 
@@ -141,19 +141,32 @@ export function CursedRadioExperience({
     setScareVisible(false);
   };
 
+  const remainingStations = STATIONS.length - capturedIds.length;
+
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-6">
-      <div className="flex flex-wrap items-baseline justify-between gap-4 border-b border-white/10 pb-4">
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-white/10 pb-4">
         <div>
           <h2 className="font-display text-2xl tracking-[0.04em] text-[#FAF7F2] sm:text-3xl">
             深夜の禁じられた周波数
           </h2>
-          <p className="mt-1 text-sm text-[#A39D93]">
-            深夜受信記録 · 傍受済み{' '}
-            <span className="tabular-nums text-[#EAE6DF]">
-              {capturedIds.length} / {STATIONS.length}
-            </span>
-          </p>
+          <div className="mt-1.5 flex items-center gap-3">
+            <div className="flex items-center gap-1.5" aria-hidden="true">
+              {STATIONS.map((station) => (
+                <span
+                  key={station.id}
+                  className={`h-2.5 w-2.5 rounded-full border transition-colors duration-200 ${
+                    capturedIds.includes(station.id)
+                      ? 'border-[#DC2626] bg-[#DC2626]'
+                      : 'border-white/35 bg-transparent'
+                  }`}
+                />
+              ))}
+            </div>
+            <p className="text-xs font-medium text-[#EAE6DF] tabular-nums sm:text-sm">
+              {remainingStations > 0 ? `残り ${remainingStations} 局` : `${STATIONS.length} / ${STATIONS.length} 傍受済み`}
+            </p>
+          </div>
         </div>
         <p className="ui-osd tabular-nums text-xs text-[#A39D93]">REC {clock}</p>
       </div>
@@ -239,10 +252,10 @@ export function CursedRadioExperience({
             </div>
           </div>
 
-          <div className="space-y-4 p-5">
+          <div className="space-y-4 p-4 sm:p-5">
             <label className="block">
-              <span className="text-xs font-medium text-[#C7C1B7]">
-                ダイヤルをゆっくり動かして電波を合わせる（76.0 〜 90.0 MHz）
+              <span className="jp-phrase text-xs font-medium text-[#C7C1B7]">
+                ダイヤルを動かして電波を合わせる（76.0〜90.0 MHz）
               </span>
               <input
                 type="range"
@@ -257,9 +270,9 @@ export function CursedRadioExperience({
               />
             </label>
 
-            <div className="flex items-center justify-between pt-1">
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
               <span className="text-xs text-[#9E988E]">
-                同調強度が上がると音声が聞こえます
+                同調が上がると音声が入ります
               </span>
               <button
                 type="button"
@@ -268,7 +281,7 @@ export function CursedRadioExperience({
                 className="inline-flex items-center gap-1.5 whitespace-nowrap border border-white/15 bg-[#141418] px-3 py-1.5 text-xs font-medium text-[#C7C1B7] transition-colors duration-150 hover:border-white/40 hover:text-white"
               >
                 <HelpCircle className="h-3.5 w-3.5 text-[#FCA5A5]" aria-hidden="true" />
-                <span>{showHints ? '周波数を隠す' : '合わせづらい時の補助'}</span>
+                <span>{showHints ? 'ヒントを閉じる' : 'ヒント'}</span>
               </button>
             </div>
 
@@ -291,7 +304,7 @@ export function CursedRadioExperience({
                     >
                       <Radio className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>
-                        {locked ? '87〜90 MHz帯（要2局傍受）' : `${station.freq.toFixed(1)} MHzへ合わせる`}
+                        {locked ? '87〜90 MHz帯（要2局）' : `${station.freq.toFixed(1)} MHz`}
                       </span>
                     </button>
                   );
@@ -312,7 +325,7 @@ export function CursedRadioExperience({
                   : '砂嵐のみ'}
             </p>
             <p
-              className={`mt-4 min-h-[112px] leading-relaxed ${
+              className={`jp-phrase mt-4 min-h-[112px] leading-relaxed ${
                 earlyWarning || matchedStation
                   ? 'text-lg text-[#FAF7F2]'
                   : 'text-sm text-[#9E988E]'

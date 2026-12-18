@@ -54,6 +54,7 @@ export function ScareOverlay({
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
 
+    soundEngine.setBgmDucking(true);
     soundEngine.playClimaxSting(variant, isMild ? 'mild' : intensity);
 
     if (isMild) {
@@ -62,6 +63,7 @@ export function ScareOverlay({
       return () => {
         window.clearTimeout(t);
         document.body.style.overflow = previousOverflow;
+        soundEngine.setBgmDucking(false);
       };
     }
 
@@ -77,6 +79,7 @@ export function ScareOverlay({
       window.clearTimeout(t3);
       window.clearTimeout(t4);
       document.body.style.overflow = previousOverflow;
+      soundEngine.setBgmDucking(false);
     };
   }, [visible, intensity, isMild, variant]);
 
@@ -141,17 +144,51 @@ export function ScareOverlay({
           />
           <svg
             viewBox="0 0 1000 700"
+            preserveAspectRatio="xMidYMid slice"
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 z-10 h-full w-full stroke-[#EAE6DF]/70"
+            className="pointer-events-none absolute inset-0 z-10 h-full w-full"
             fill="none"
-            strokeWidth="2"
           >
-            <path d="M500 290 L310 90 M500 290 L690 70 M500 290 L860 280 M500 290 L720 560 M500 290 L380 620 M500 290 L140 370 M500 290 L210 180" />
-            <path
-              d="M410 190 L520 140 L635 205 L660 355 L560 465 L405 435 L335 310 Z"
-              strokeWidth="1.2"
-              opacity="0.6"
-            />
+            {/* Primary jagged radial fracture veins with subtle dark shadow edge */}
+            <g stroke="rgba(4,4,6,0.72)" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M518 286 L468 232 L412 184 L334 118 L246 42" />
+              <path d="M518 286 L552 214 L604 148 L674 62 L738 0" />
+              <path d="M518 286 L618 272 L724 252 L842 264 L988 228" />
+              <path d="M518 286 L584 358 L652 444 L728 552 L808 692" />
+              <path d="M518 286 L486 382 L442 478 L398 586 L342 700" />
+              <path d="M518 286 L418 312 L314 338 L192 384 L48 424" />
+              <path d="M518 286 L444 268 L344 224 L214 192 L64 142" />
+            </g>
+            {/* Bright hairline glass edge catchlights */}
+            <g stroke="rgba(238,242,248,0.68)" strokeWidth="1.35" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M518 286 L468 232 L412 184 L334 118 L246 42" />
+              <path d="M518 286 L552 214 L604 148 L674 62 L738 0" />
+              <path d="M518 286 L618 272 L724 252 L842 264 L988 228" />
+              <path d="M518 286 L584 358 L652 444 L728 552 L808 692" />
+              <path d="M518 286 L486 382 L442 478 L398 586 L342 700" />
+              <path d="M518 286 L418 312 L314 338 L192 384 L48 424" />
+              <path d="M518 286 L444 268 L344 224 L214 192 L64 142" />
+            </g>
+            {/* Secondary asymmetric forks & concentric stress fractures */}
+            <g stroke="rgba(226,232,240,0.42)" strokeWidth="0.95" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M468 232 L512 198 L552 214" />
+              <path d="M552 214 L606 238 L618 272" />
+              <path d="M618 272 L628 326 L584 358" />
+              <path d="M584 358 L538 394 L486 382" />
+              <path d="M486 382 L428 364 L418 312" />
+              <path d="M418 312 L426 276 L444 268" />
+              <path d="M412 184 L446 132 L462 72" />
+              <path d="M604 148 L676 164 L748 142" />
+              <path d="M724 252 L772 312 L848 356" />
+              <path d="M652 444 L738 456 L822 492" />
+              <path d="M442 478 L368 492 L292 544" />
+              <path d="M314 338 L254 294 L184 282" />
+            </g>
+            {/* Impact point micro-shatter */}
+            <g stroke="rgba(255,255,255,0.82)" strokeWidth="1.1">
+              <path d="M510 278 L528 284 L523 296 L508 292 Z" fill="rgba(230,236,245,0.14)" />
+              <path d="M518 286 L502 264 M518 286 L538 268 M518 286 L534 306 M518 286 L498 302" />
+            </g>
           </svg>
           <VhsCanvasOverlay mode="heavy" className="absolute inset-0 z-10 opacity-60" />
           <div
@@ -282,16 +319,18 @@ export function ScareOverlay({
       );
     }
 
-    // Default 'apparition' — classic Flash-era Ring/VHS apparition lunge
+    // Default 'apparition' — classic Flash-era Ring/VHS apparition lunge (or bespoke climax visual)
     return (
       <div className="relative flex h-full w-full items-center justify-center bg-[#050507]">
         <img
           src={imageSrc || HORROR_ASSETS.cursedFaceFlash}
           alt={imageAlt}
           referrerPolicy="no-referrer"
-          className={`h-full w-full object-cover object-center contrast-150 ${lungeClass}`}
+          className={`h-full w-full object-cover object-center ${
+            imageSrc ? 'contrast-115' : 'contrast-150'
+          } ${lungeClass}`}
         />
-        <VhsCanvasOverlay mode="heavy" className="absolute inset-0 z-10 opacity-75" />
+        <VhsCanvasOverlay mode={imageSrc ? 'subtle' : 'heavy'} className="absolute inset-0 z-10 opacity-70" />
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#050507] via-[#050507]/20 to-[#050507]/75"
@@ -332,52 +371,52 @@ export function ScareOverlay({
       />
 
       {/* Chilling final whisper & actions */}
-      <div className="absolute inset-x-0 bottom-0 z-30 mx-auto flex max-w-4xl flex-col items-center px-6 pb-10 text-center sm:pb-12">
-        <p className="horror-ink-shadow font-display text-[clamp(1.75rem,3.5vw,2.75rem)] leading-[1.25] tracking-[0.08em] text-[#F5F2EC] [text-wrap:balance]">
+      <div className="absolute inset-x-0 bottom-0 z-30 mx-auto flex max-w-4xl flex-col items-center px-5 pb-8 text-center sm:px-6 sm:pb-12">
+        <p className="horror-ink-shadow jp-phrase font-display text-[clamp(1.65rem,3.5vw,2.75rem)] leading-[1.28] tracking-[0.08em] text-[#F5F2EC] [text-wrap:balance]">
           {headline}
         </p>
-        <p className="mt-4 max-w-xl text-sm leading-relaxed text-[#D6D0C6] sm:text-base">
+        <p className="jp-phrase mt-3.5 max-w-2xl text-sm leading-[1.85] text-[#D6D0C6] sm:mt-4 sm:text-base">
           {subline}
         </p>
 
         <div
-          className={`mt-7 flex flex-col items-center gap-4 transition-opacity duration-300 ${
+          className={`mt-6 flex flex-col items-center gap-3.5 transition-opacity duration-300 sm:mt-7 sm:gap-4 ${
             showActions ? 'opacity-100' : 'pointer-events-none opacity-0'
           }`}
         >
-          <div className="flex flex-wrap items-center justify-center gap-3">
+          <div className="flex flex-wrap items-center justify-center gap-2.5 sm:gap-3">
             {onNextExperience && (
               <button
                 type="button"
                 onClick={onNextExperience}
                 aria-label={
                   nextExperienceLabel
-                    ? `次の記録「${nextExperienceLabel}」を開く`
-                    : '次の記録を開く'
+                    ? `次の記録「${nextExperienceLabel}」へ`
+                    : '次の記録へ'
                 }
-                className="inline-flex items-center gap-2 whitespace-nowrap bg-[#9F1219] px-6 py-2.5 text-sm font-semibold text-[#FAF7F2] transition-colors duration-200 hover:bg-[#B91C1C] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#DC2626]"
+                className="inline-flex items-center gap-2 whitespace-nowrap bg-[#9F1219] px-5 py-2.5 text-sm font-semibold text-[#FAF7F2] transition-colors duration-200 hover:bg-[#B91C1C] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#DC2626] sm:px-6"
               >
-                <span>次の記録を開く</span>
+                <span>次の記録へ</span>
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </button>
             )}
             <button
               type="button"
               onClick={onDismiss}
-              className={`whitespace-nowrap px-6 py-2.5 text-sm transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#DC2626] ${
+              className={`whitespace-nowrap px-5 py-2.5 text-sm transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#DC2626] sm:px-6 ${
                 onNextExperience
                   ? 'border border-white/25 bg-[#141418]/90 font-medium text-[#EAE6DF] hover:border-white/50 hover:bg-[#1C1C22]'
                   : 'border border-[#EAE6DF]/30 bg-[#EAE6DF] font-semibold text-[#0B0B0D] hover:bg-white'
               }`}
             >
-              閲覧室へ戻る
+              一覧へ戻る
             </button>
             <button
               type="button"
               onClick={onReplay}
               className="whitespace-nowrap border border-white/20 bg-transparent px-5 py-2.5 text-sm font-medium text-[#D6D0C6] transition-colors duration-200 hover:border-white/45 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#DC2626]"
             >
-              もう一度開く
+              もう一度
             </button>
           </div>
 
@@ -385,10 +424,10 @@ export function ScareOverlay({
             <button
               type="button"
               onClick={onOpenRelatedStory}
-              className="inline-flex items-center gap-1.5 text-xs text-[#D6D0C6] underline decoration-white/30 underline-offset-4 transition-colors duration-150 hover:text-[#FCA5A5] hover:decoration-[#FCA5A5] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#DC2626]"
+              className="jp-phrase inline-flex items-center gap-1.5 text-xs text-[#D6D0C6] underline decoration-white/30 underline-offset-4 transition-colors duration-150 hover:text-[#FCA5A5] hover:decoration-[#FCA5A5] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#DC2626]"
             >
-              <span>関連する怖い話を読む：{relatedStoryTitle}</span>
-              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>関連する話：{relatedStoryTitle}</span>
+              <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             </button>
           )}
         </div>

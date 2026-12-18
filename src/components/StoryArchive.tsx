@@ -114,8 +114,8 @@ export function StoryArchive({
           >
             収集された怖い話
           </h2>
-          <p className="mt-3 text-base leading-[1.85] text-[#A8A298]">
-            聞いた本人が二度と口にしたがらない話ばかり、二十二編をそのまま書き起こしてあります。
+          <p className="jp-phrase mt-3 text-base leading-[1.85] text-[#A8A298]">
+            聞いた本人が二度と口にしたがらない話ばかり、二十二編を書き起こしてあります。
           </p>
         </div>
 
@@ -260,10 +260,10 @@ export function StoryArchive({
             <h3 className="font-display mt-3 text-3xl tracking-[0.03em] text-[#FAF7F2] sm:text-4xl">
               {featuredStory.title}
             </h3>
-            <p className="mt-4 text-base leading-[1.85] text-[#D6D0C6]">
+            <p className="jp-phrase mt-4 text-base leading-[1.85] text-[#D6D0C6]">
               {featuredStory.lead}
             </p>
-            <p className="mt-4 border-t border-white/10 pt-4 text-sm leading-[1.9] text-[#A8A298]">
+            <p className="jp-phrase mt-4 border-t border-white/10 pt-4 text-sm leading-[1.9] text-[#A8A298]">
               {featuredStory.paragraphs[0]}
             </p>
             <div className="mt-7">
@@ -272,7 +272,7 @@ export function StoryArchive({
                 onClick={() => onSelectStory(featuredStory)}
                 className="inline-flex items-center gap-2.5 whitespace-nowrap bg-[#9F1219] px-6 py-3 text-sm font-semibold tracking-[0.05em] text-[#FAF7F2] transition-colors duration-150 hover:bg-[#B91C1C] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#DC2626]"
               >
-                <span>この話を読む</span>
+                <span>読む</span>
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </button>
             </div>
@@ -412,8 +412,8 @@ export function StoryArchive({
                 <h3 className="mt-2.5 text-2xl font-bold text-[#FAF7F2]">
                   封鎖記録の鍵番号を入力
                 </h3>
-                <p className="mt-2.5 text-sm leading-[1.85] text-[#A8A298]">
-                  いくつかの記録や採録文書の中に、繰り返し現れる「三桁の数字」が隠されています。見つけた番号を入力すると、封鎖された最後の管理日誌が開きます。
+                <p className="jp-phrase mt-2.5 text-sm leading-[1.85] text-[#A8A298]">
+                  記録の中に繰り返し現れる「三桁の数字」を入力すると、封鎖された管理日誌が開きます。
                 </p>
               </div>
 

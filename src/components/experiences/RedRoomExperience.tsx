@@ -144,7 +144,7 @@ export function RedRoomExperience({
           </p>
         </div>
         <p className="text-sm text-[#A39D93]">
-          表示された確認窓を閉じてください
+          確認窓を閉じてください
         </p>
       </div>
 
@@ -177,7 +177,7 @@ export function RedRoomExperience({
         />
 
         {/* Classic retro browser address bar */}
-        <div className="ui-win98 relative z-20 flex items-center justify-between border-b border-white/15 bg-[#181618]/95 px-4 py-2 text-xs text-[#C7C1B7]">
+        <div className="ui-win98 relative z-20 flex items-center justify-between gap-3 border-b border-white/15 bg-[#181618]/95 px-4 py-2 text-xs text-[#C7C1B7]">
           <span className="truncate tabular-nums">
             http://www.archive-2001.jp/akai-heya/index.html
           </span>
@@ -267,12 +267,19 @@ export function RedRoomExperience({
                     <button
                       type="button"
                       onMouseEnter={() => {
-                        if (isTop && step >= 4) {
+                        if (isTop && step >= 4 && !noButtonMorphed) {
                           setNoButtonMorphed(true);
                           soundEngine.playCameraClick();
                         }
                       }}
-                      onClick={() => triggerEscalation(isTop && noButtonMorphed ? 'yes' : 'no')}
+                      onClick={() => {
+                        if (isTop && step >= 4 && !noButtonMorphed) {
+                          setNoButtonMorphed(true);
+                          soundEngine.playEerieKnock(2);
+                          return;
+                        }
+                        triggerEscalation(isTop && noButtonMorphed ? 'yes' : 'no');
+                      }}
                       className={`whitespace-nowrap px-4 py-1.5 text-xs transition-colors duration-150 ${
                         isCorrupted
                           ? 'border border-white/30 bg-transparent font-semibold text-[#FAF7F2] hover:bg-white/10'
@@ -300,8 +307,8 @@ export function RedRoomExperience({
 
           {/* Iconic Red Room Victim Roster blood flood before final climax */}
           {crimsonFlood && (
-            <div className="absolute inset-0 z-40 flex flex-col items-center justify-center overflow-hidden bg-[#6E0608]/94 px-6 text-center">
-              <p className="horror-ink-shadow font-display text-3xl tracking-[0.18em] text-[#FAF7F2] sm:text-5xl">
+            <div className="absolute inset-0 z-40 flex flex-col items-center justify-center overflow-hidden bg-[#6E0608]/94 px-5 text-center sm:px-6">
+              <p className="horror-ink-shadow jp-phrase font-display text-[clamp(1.6rem,4vw,2.85rem)] leading-[1.3] tracking-[0.12em] text-[#FAF7F2]">
                 あなたは、赤い部屋が好きですか？
               </p>
               <div className="mt-6 h-48 w-full max-w-md overflow-hidden border-y border-white/20 bg-black/35 px-4 py-3">
