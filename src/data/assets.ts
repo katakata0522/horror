@@ -1,0 +1,18 @@
+export const HORROR_ASSETS = {
+  heroCorridor: '/src/assets/images/hero_corridor_1797506804817.jpg',
+  crowdRoom: '/src/assets/images/scare_crowd_room_1797506806936.jpg',
+  womanShadow: '/src/assets/images/scare_woman_shadow_1797506808640.jpg',
+  redRoom: '/src/assets/images/scare_red_room_1797506805589.jpg',
+  cctvHall: '/src/assets/images/scare_cctv_hall_1797506807221.jpg',
+  payphoneRain: '/src/assets/images/story_payphone_rain_1797506810243.jpg',
+  radioDesk: '/src/assets/images/scare_radio_desk_1797517576099.jpg',
+  midnightStation: '/src/assets/images/scare_midnight_station_1797517575805.jpg',
+  tunnelMirror: '/src/assets/images/story_tunnel_mirror_1797517573239.jpg',
+  paleEyesCrack: '/src/assets/images/scare_pale_eyes_crack_1797554746634.jpg',
+  antiqueMirror: '/src/assets/images/scare_antique_mirror_1797554747896.jpg',
+  redDoorway: '/src/assets/images/scare_red_doorway_1797554748858.jpg',
+  cursedFaceFlash: '/src/assets/images/scare_cursed_face_flash_1797554749215.jpg',
+  phonePhotoClimax: '/src/assets/images/scare_phone_photo_1797603688839.jpg',
+  cctvIntruderClimax: '/src/assets/images/scare_cctv_intruder_1797603688578.jpg',
+  trainInterior: '/src/assets/images/scene_train_interior_1797603695328.jpg',
+} as const;

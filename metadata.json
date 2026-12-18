@@ -1,0 +1,8 @@
+{
+  "name": "深夜閲覧室 — 令和怪異アーカイブ",
+  "description": "昔のフラッシュ系びっくりホラーを令和仕様で蘇らせた体験型怪異コレクションと、電話怪談・意味怖・ネットロアを収録した怖い話アーカイブ。",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
